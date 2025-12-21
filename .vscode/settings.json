@@ -1,0 +1,52 @@
+{
+    // 文件关联
+    "files.associations": {
+        "*.h": "c",
+        "*.c": "c",
+        "*.s": "arm",
+        "*.ld": "linkerscript"
+    },
+    
+    // 排除文件
+    "files.exclude": {
+        "**/.git": true,
+        "**/build": false,
+        "**/*.o": true,
+        "**/*.d": true,
+        "**/*.map": true,
+        "**/*.su": true
+    },
+    
+    // C/C++ 配置
+    "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+    "C_Cpp.default.intelliSenseMode": "gcc-arm",
+    "C_Cpp.errorSquiggles": "enabled",
+    
+    // CMake 配置
+    "cmake.configureOnOpen": false,
+    "cmake.buildDirectory": "${workspaceFolder}/build",
+    "cmake.generator": "Ninja",
+    "cmake.configureArgs": [
+        "-DCMAKE_TOOLCHAIN_FILE=${workspaceFolder}/cmake/arm-none-eabi.cmake"
+    ],
+    
+    // 编辑器配置
+    "editor.formatOnSave": false,
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true,
+    "editor.detectIndentation": false,
+    
+    // 终端配置
+    "terminal.integrated.defaultProfile.windows": "PowerShell",
+    
+    // 搜索排除
+    "search.exclude": {
+        "**/build": true,
+        "**/.git": true,
+        "**/Drivers": true,
+        "**/Middlewares": true,
+        "**/User": true,
+        "**/Projects": true,
+        "**/Output": true
+    }
+}

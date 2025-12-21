@@ -1,0 +1,43 @@
+{
+    "configurations": [
+        {
+            "name": "STM32F407",
+            "includePath": [
+                "${workspaceFolder}/src/system",
+                "${workspaceFolder}/src/system/**",
+                "${workspaceFolder}/src/bsp",
+                "${workspaceFolder}/src/bsp/**",
+                "${workspaceFolder}/src/app",
+                "${workspaceFolder}/src/app/**",
+                "${workspaceFolder}/lib/HAL_Driver/Inc",
+                "${workspaceFolder}/lib/HAL_Driver/Inc/Legacy",
+                "${workspaceFolder}/lib/CMSIS/Include",
+                "${workspaceFolder}/lib/CMSIS/Device/ST/STM32F4xx/Include",
+                "${workspaceFolder}/lib/FreeRTOS/include",
+                "${workspaceFolder}/lib/FreeRTOS/portable/GCC/ARM_CM4F",
+                "${workspaceFolder}/lib/LwIP/src/include",
+                "${workspaceFolder}/lib/LwIP/src/include/**",
+                "${workspaceFolder}/lib/LwIP/system",
+                "${workspaceFolder}/lib/LwIP/arch",
+                "${workspaceFolder}/lib/MALLOC"
+            ],
+            "defines": [
+                "STM32F407xx",
+                "USE_HAL_DRIVER",
+                "ARM_MATH_CM4",
+                "__FPU_PRESENT=1"
+            ],
+            "compilerPath": "arm-none-eabi-gcc",
+            "cStandard": "c11",
+            "cppStandard": "c++17",
+            "intelliSenseMode": "gcc-arm",
+            "compilerArgs": [
+                "-mcpu=cortex-m4",
+                "-mthumb",
+                "-mfpu=fpv4-sp-d16",
+                "-mfloat-abi=hard"
+            ]
+        }
+    ],
+    "version": 4
+}

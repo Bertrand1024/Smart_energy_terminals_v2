@@ -1,0 +1,9 @@
+[
+    {
+        "name": "ARM GCC (STM32F407)",
+        "toolchainFile": "${workspaceFolder}/cmake/arm-none-eabi.cmake",
+        "cmakeSettings": {
+            "CMAKE_BUILD_TYPE": "Debug"
+        }
+    }
+]

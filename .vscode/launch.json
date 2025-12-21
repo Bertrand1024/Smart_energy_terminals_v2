@@ -1,0 +1,39 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "OpenOCD Debug (DAP-Link)",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/build/SmartEnergy_Monitor.elf",
+            "configFiles": [
+                "${workspaceFolder}/script/openocd.cfg"
+            ],
+            "svdFile": "${workspaceFolder}/STM32F407.svd",
+            "runToEntryPoint": "main",
+            "showDevDebugOutput": "none",
+            "preLaunchTask": "Ninja: Build",
+            "device": "STM32F407VE",
+            "interface": "swd",
+            "serialNumber": "",
+            "armToolchainPath": ""
+        },
+        {
+            "name": "OpenOCD Attach (DAP-Link)",
+            "type": "cortex-debug",
+            "request": "attach",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/build/SmartEnergy_Monitor.elf",
+            "configFiles": [
+                "${workspaceFolder}/script/openocd.cfg"
+            ],
+            "svdFile": "${workspaceFolder}/STM32F407.svd",
+            "showDevDebugOutput": "none",
+            "device": "STM32F407VE",
+            "interface": "swd"
+        }
+    ]
+}
