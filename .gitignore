@@ -81,3 +81,6 @@ openocd.log
 # 其他
 .idea/
 *.iml
+
+# 参考项目
+Smart_energy_terminals/
