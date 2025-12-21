@@ -1,3 +1,11 @@
+/*
+ * @Author: 胡明豪 huminghao@henu.edu.cn
+ * @Date: 2025-12-21 18:12:36
+ * @LastEditors: 胡明豪 huminghao@henu.edu.cn
+ * @LastEditTime: 2025-12-21 20:50:17
+ * @FilePath: \Smart_energy_terminals_v2\src\app\main.c
+ * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
+ */
 /**
  ****************************************************************************************************
  * @file        main.c
@@ -45,6 +53,7 @@ int main(void)
     my_mem_init(SRAMIN);                /* ��ʼ���ڲ�SRAM�ڴ�� */
     my_mem_init(SRAMEX);                /* ��ʼ���ⲿSRAM�ڴ�� */
     my_mem_init(SRAMCCM);               /* ��ʼ���ڲ�CCM�ڴ�� */
+
 
     freertos_demo();                    /* ����lwIP�������� */
 }

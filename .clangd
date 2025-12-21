@@ -1,0 +1,30 @@
+CompileFlags:
+  # 添加额外的编译标志
+  Add:
+    - -ferror-limit=0
+    - -fmacro-backtrace-limit=0
+  
+  # 移除可能导致问题的标志
+  Remove:
+    - -mfloat-abi=*
+    - -mfpu=*
+
+Diagnostics:
+  # 禁用某些不重要的警告
+  Suppress:
+    - pp_macro_not_used
+    - drv_unknown_argument
+  
+  # 不显示来自系统头文件的警告
+  UnusedIncludes: None
+  MissingIncludes: None
+
+Index:
+  # 后台索引，加速代码跳转
+  Background: Build
+  
+InlayHints:
+  # 显示参数名称提示
+  Enabled: Yes
+  ParameterNames: Yes
+  DeducedTypes: Yes
