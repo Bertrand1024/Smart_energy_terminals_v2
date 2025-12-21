@@ -130,6 +130,12 @@ uint8_t lwip_comm_init(void)
             return 3;
         }
     }
+    
+    /* �ȴ�PHY���������� (��ʱ5��) */
+    if (ethernet_wait_link_up(5000))
+    {
+        /* ����δ����Ҳ����,��lwip_link_thread�̻߳��Զ����� */
+    }
 
 #if LWIP_DHCP                                   /* ʹ�ö�̬IP */
     ip_addr_set_zero_ip4(&ipaddr);              /* ��IP��ַ���������뼰�������� */

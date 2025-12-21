@@ -154,11 +154,39 @@ void HAL_ETH_MspInit(ETH_HandleTypeDef *heth)
     HAL_GPIO_Init(ETH_RESET_GPIO_PORT, &gpio_init_struct);
 
     ETHERNET_RST(0);     /* Ӳ����λ */
-    delay_ms(50);
+    delay_ms(50);        /* ��λ�ź�����ʱ�� */
     ETHERNET_RST(1);     /* ��λ���� */
+    delay_ms(500);       /* �ȴ�PHY��Ƭ��ʼ�����(YT8512C��Ҫ100-200ms) */
 
     HAL_NVIC_SetPriority(ETH_IRQn, 6, 0);           /* �����ж����ȼ�Ӧ�ø�һ�� */
     HAL_NVIC_EnableIRQ(ETH_IRQn);
+}
+
+/**
+ * @brief       �ȴ�PHY����������
+ * @param       timeout_ms: ��ʱʱ��(����)
+ * @retval      0,�ɹ�
+ *              1,��ʱ
+ */
+uint8_t ethernet_wait_link_up(uint16_t timeout_ms)
+{
+    uint32_t regval;
+    uint16_t retry = timeout_ms / 100;  /* ÿ100ms���һ�� */
+    
+    for (uint16_t i = 0; i < retry; i++)
+    {
+        HAL_ETH_ReadPHYRegister(&g_eth_handler, PHY_BSR, &regval);
+        
+        if (regval & PHY_LINKED_STATUS)  /* ��������� */
+        {
+            delay_ms(100);  /* �ȶ���һ�� */
+            return 0;
+        }
+        
+        delay_ms(100);
+    }
+    
+    return 1;  /* ��ʱ */
 }
 
 /**

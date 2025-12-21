@@ -147,15 +147,16 @@ void start_task(void *pvParameters)
         LED1_TOGGLE();
     }
     
-    while (!ethernet_read_phy(PHY_SR))  /* ���MCU��PHYоƬ�Ƿ�ͨ�ųɹ� */
-    {
-        printf("MCU��PHYоƬͨ��ʧ�ܣ������·����Դ�룡������\r\n");
-    }
+    /* ��ʾ��ʼ���ɹ� */
+    lwip_test_ui(2);    /* ���غ�벿��UI */
     
-    while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))  /* �ȴ�DHCP��ȡ�ɹ�/��ʱ��� */
+#if LWIP_DHCP
+    /* ���DHCP��ʹ�ܣ��ȴ�DHCP��ȡ�ɹ�/��ʱ */
+    while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))
     {
         vTaskDelay(5);
     }
+#endif
     
     
     taskENTER_CRITICAL();           /* �����ٽ��� */

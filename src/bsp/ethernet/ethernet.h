@@ -89,6 +89,7 @@ extern uint8_t *g_eth_rx_buf;                                           /* ��
 extern uint8_t *g_eth_tx_buf;                                           /* ��̫���ײ���������buffersָ�� */
 
 uint8_t ethernet_init(void);                                            /* ��̫��оƬ��ʼ�� */
+uint8_t ethernet_wait_link_up(uint16_t timeout_ms);                     /* �ȴ�PHY���������� */
 uint32_t ethernet_read_phy(uint16_t reg);                               /* ��ȡ��̫��оƬ�Ĵ���ֵ */
 void ethernet_write_phy(uint16_t reg, uint16_t value);                  /* ����̫��оƬָ����ַд��Ĵ���ֵ */
 uint8_t ethernet_chip_get_speed(void);                                  /* �����̫��оƬ���ٶ�ģʽ */
