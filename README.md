@@ -72,7 +72,7 @@ Smart Energy Terminal 是一款面向工业场景的智能能源监控终端，�
 | 2 | 以太网 PHY | YT8512C | 1 | RMII 接口，10/100Mbps |
 | 3 | 电流传感器 | INA226 | 1 | I2C 接口，高精度电压/电流/功率测量 |
 | 4 | SPI Flash | W25Q128 | 1 | 16MB，存储历史数据和固件备份 |
-| 5 | LCD 显示屏 | 3.5" TFT | 1 | 8080 并口，320x480 分辨率 |
+| 5 | LCD 显示屏 | 4.3" TFT | 1 | 8080 并口，800x480 分辨率 |
 | 6 | 晶振 | 8MHz + 32.768KHz | 2 | HSE 主时钟 + LSE RTC 时钟 |
 | 7 | 继电器模块 | 5V/10A | 1 | 负载控制 |
 | 8 | 电源模块 | AMS1117-3.3 | 1 | 5V 转 3.3V 稳压 |
@@ -85,7 +85,7 @@ Smart Energy Terminal 是一款面向工业场景的智能能源监控终端，�
 | ARM GCC | 10.3+ | 交叉编译工具链 |
 | CMake | 3.22+ | 构建系统 |
 | Ninja | 1.10+ | 构建加速 |
-| STM32CubeProgrammer | 2.14+ | 固件烧录 |
+| OpenOCD | 0.12.0+ | 固件烧录和调试 (配合 DAP-Link) |
 | VS Code + clangd | - | 代码编辑与智能补全 |
 | Modbus Poll | - | Modbus 调试工具 |
 
@@ -461,9 +461,19 @@ cd build/Debug && ninja
 ### 4. 烧录固件
 
 ```bash
-# 使用 STM32CubeProgrammer CLI
-STM32_Programmer_CLI -c port=SWD -w build/Debug/Smart_energy_terminals.elf -v -rst
+# 方法 1: 使用 OpenOCD + DAP-Link (推荐)
+openocd -f interface/cmsis-dap.cfg -f target/stm32f4x.cfg \
+        -c "adapter speed 1000" \
+        -c "program build/Debug/SmartEnergy_Monitor.elf verify reset exit"
+
+# 方法 2: 使用 VS Code 任务 (Ctrl+Shift+B)
+# 选择 "Flash (DAP-Link)" 任务
+
+# 方法 3: 使用一键烧录脚本
+script/flash_official.bat
 ```
+
+**详细烧录指南**: 查看 [OpenOCD使用指南](docs/OpenOCD使用指南.md)
 
 ### 5. 验证运行
 
