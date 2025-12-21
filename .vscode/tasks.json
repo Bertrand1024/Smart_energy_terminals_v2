@@ -3,35 +3,16 @@
     "tasks": [
         {
             "label": "Build (CMake + Ninja)",
-            "dependsOrder": "sequence",
-            "dependsOn": [
-                "CMake Configure",
-                "Ninja Build"
-            ],
+            "type": "shell",
+            "command": "cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -S . -B build & ninja -C build",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
             "problemMatcher": [],
             "group": {
                 "kind": "build",
                 "isDefault": true
-            }
-        },
-        {
-            "label": "CMake Configure",
-            "type": "shell",
-            "command": "cmake",
-            "args": [
-                "-G",
-                "Ninja",
-                "-DCMAKE_BUILD_TYPE=Debug",
-                "-DCMAKE_TOOLCHAIN_FILE=${workspaceFolder}/cmake/arm-none-eabi.cmake",
-                "-S",
-                "${workspaceFolder}",
-                "-B",
-                "${workspaceFolder}/build"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder}"
             },
-            "problemMatcher": [],
             "presentation": {
                 "echo": true,
                 "reveal": "always",
@@ -42,33 +23,18 @@
             }
         },
         {
-            "label": "Ninja Build",
-            "type": "shell",
-            "command": "ninja",
-            "args": [],
-            "options": {
-                "cwd": "${workspaceFolder}/build"
-            },
-            "problemMatcher": [
-                "$gcc"
-            ],
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": false
-            }
-        },
-        {
-            "label": "Flash (OpenOCD)",
+            "label": "Flash (DAP-Link)",
             "type": "shell",
             "command": "openocd",
             "args": [
                 "-f",
-                "${workspaceFolder}/script/openocd.cfg",
+                "interface/cmsis-dap.cfg",
+                "-f",
+                "target/stm32f4x.cfg",
                 "-c",
-                "program ${workspaceFolder}/build/SmartEnergy_Monitor.elf verify reset exit"
+                "adapter speed 1000",
+                "-c",
+                "program build/SmartEnergy_Monitor.elf verify reset exit"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -82,26 +48,6 @@
                 "panel": "shared",
                 "showReuseMessage": false,
                 "clear": true
-            }
-        },
-        {
-            "label": "Clean",
-            "type": "shell",
-            "command": "ninja",
-            "args": [
-                "clean"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder}/build"
-            },
-            "problemMatcher": [],
-            "group": "none",
-            "presentation": {
-                "echo": true,
-                "reveal": "always",
-                "focus": false,
-                "panel": "shared",
-                "showReuseMessage": false
             }
         }
     ]

@@ -164,15 +164,15 @@ Smart_energy_terminals_v2/
 │
 ├── 📁 script/                    # 脚本文件
 │   ├── stm32f407.ld              # GCC 链接脚本
-│   ├── openocd.cfg               # OpenOCD 调试配置
-│   └── verify_build.bat          # 构建验证脚本
+│   └── flash_official.bat        # 一键烧录脚本
 │
 ├── 📁 docs/                      # 📚 项目文档
 │   ├── 任务进度.md                # 📋 开发任务跟踪
 │   ├── 项目状态.md                # 📊 项目状态报告
 │   ├── 构建成功报告.md            # ✅ 构建详情
 │   ├── 迁移总结.md                # 🔄 Keil 迁移记录
-│   └── 验证清单.md                # ✔️ 功能验证清单
+│   ├── 验证清单.md                # ✔️ 功能验证清单
+│   └── OpenOCD使用指南.md         # 🔧 烧录和调试指南
 │
 ├── 📁 build/                     # 构建输出 (自动生成)
 │   ├── *.elf                     # ELF 可执行文件
