@@ -31,6 +31,7 @@
 #include "delay/delay.h"
 #include "led/led.h"
 #include "lcd/lcd.h"
+#include <stdio.h>
 // #include "usmart.h"  // USMART removed - optional debug tool
 #include "key/key.h"
 #include "sram/sram.h"
@@ -44,16 +45,39 @@ int main(void)
     sys_stm32_clock_init(336, 8, 2, 7); /* ����ʱ��,168Mhz */
     delay_init(168);                    /* ��ʱ��ʼ�� */
     usart_init(115200);                 /* ���ڳ�ʼ��Ϊ115200 */
+    
+    /* 串口调试信息 */
+    printf("\r\n========================================\r\n");
+    printf("  Smart Energy Terminal V2.0\r\n");
+    printf("  System Initializing...\r\n");
+    printf("========================================\r\n");
+    printf("CPU Clock: 168MHz\r\n");
+    printf("USART1: 115200 bps\r\n");
+    
     // usmart_dev.init(84);                /* 初始化USMART - removed */
     led_init();                         /* ��ʼ��LED */
+    printf("LED: OK\r\n");
+    
     lcd_init();                         /* ��ʼ��LCD */
+    printf("LCD: OK\r\n");
+    
     key_init();                         /* ��ʼ������ */
+    printf("KEY: OK\r\n");
+    
     sram_init();                        /* SRAM��ʼ�� */
+    printf("External SRAM: OK\r\n");
     
     my_mem_init(SRAMIN);                /* ��ʼ���ڲ�SRAM�ڴ�� */
+    printf("Internal RAM Pool: OK (20KB)\r\n");
+    
     my_mem_init(SRAMEX);                /* ��ʼ���ⲿSRAM�ڴ�� */
+    printf("External SRAM Pool: OK (800KB)\r\n");
+    
     my_mem_init(SRAMCCM);               /* ��ʼ���ڲ�CCM�ڴ�� */
-
+    printf("CCM RAM Pool: OK (40KB)\r\n");
+    
+    printf("\r\nStarting FreeRTOS + lwIP...\r\n");
+    printf("========================================\r\n\r\n");
 
     freertos_demo();                    /* ����lwIP�������� */
 }

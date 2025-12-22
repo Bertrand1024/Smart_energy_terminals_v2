@@ -27,6 +27,7 @@
 #include "lwipopts.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include <stdio.h>
 
 
 /******************************************************************************************************/
@@ -131,14 +132,19 @@ void start_task(void *pvParameters)
 {
     pvParameters = pvParameters;
     
+    printf("[FreeRTOS] Start task running...\r\n");
+    
     g_lwipdev.lwip_display_fn = lwip_test_ui;
     
     g_lwipdev.lwip_display_fn = lwip_test_ui;
     
     lwip_test_ui(1);    /* ���غ�ǰ����UI */
     
+    printf("[lwIP] Initializing network stack...\r\n");
+    
     while (lwip_comm_init() != 0)
     {
+        printf("[lwIP] Init failed! Retrying...\r\n");
         lcd_show_string(30, 110, 200, 16, 16, "lwIP Init failed!!", RED);
         delay_ms(500);
         lcd_fill(30, 50, 200 + 30, 50 + 16, WHITE);
@@ -147,17 +153,50 @@ void start_task(void *pvParameters)
         LED1_TOGGLE();
     }
     
+    printf("[lwIP] Network stack initialized successfully!\r\n");
+    
     /* ��ʾ��ʼ���ɹ� */
     lwip_test_ui(2);    /* ���غ�벿��UI */
     
+    /* 打印网络配置信息 */
+    printf("\r\n========================================\r\n");
+    printf("  Network Configuration\r\n");
+    printf("========================================\r\n");
+    
 #if LWIP_DHCP
+    printf("DHCP: Enabled\r\n");
+    printf("Waiting for DHCP...\r\n");
+    
     /* ���DHCP��ʹ�ܣ��ȴ�DHCP��ȡ�ɹ�/��ʱ */
     while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))
     {
         vTaskDelay(5);
     }
+    
+    if (g_lwipdev.dhcpstatus == 2)
+    {
+        printf("DHCP: Success\r\n");
+    }
+    else
+    {
+        printf("DHCP: Timeout, using static IP\r\n");
+    }
+#else
+    printf("DHCP: Disabled (Static IP)\r\n");
 #endif
     
+    printf("IP Address  : %d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+    printf("Netmask     : %d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
+    printf("Gateway     : %d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
+    printf("MAC Address : %02X:%02X:%02X:%02X:%02X:%02X\r\n", 
+           g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2],
+           g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
+    
+    uint8_t speed = ethernet_chip_get_speed();
+    printf("Link Speed  : %s\r\n", speed ? "100Mbps" : "10Mbps");
+    printf("========================================\r\n\r\n");
+    
+    printf("[FreeRTOS] Creating application tasks...\r\n");
     
     taskENTER_CRITICAL();           /* �����ٽ��� */
 
@@ -168,6 +207,7 @@ void start_task(void *pvParameters)
                 (void*          )NULL,
                 (UBaseType_t    )LWIP_DMEO_TASK_PRIO,
                 (TaskHandle_t*  )&LWIP_Task_Handler);
+    printf("[FreeRTOS] lwIP task created (Priority: %d, Stack: %d)\r\n", LWIP_DMEO_TASK_PRIO, LWIP_DMEO_STK_SIZE);
 
     /* LED�������� */
     xTaskCreate((TaskFunction_t )led_task,
@@ -176,6 +216,11 @@ void start_task(void *pvParameters)
                 (void*          )NULL,
                 (UBaseType_t    )LED_TASK_PRIO,
                 (TaskHandle_t*  )&LEDTask_Handler);
+    printf("[FreeRTOS] LED task created (Priority: %d, Stack: %d)\r\n", LED_TASK_PRIO, LED_STK_SIZE);
+    
+    printf("\r\n[System] All tasks created successfully!\r\n");
+    printf("[System] System is ready. You can now ping this device.\r\n");
+    printf("========================================\r\n\r\n");
                 
     vTaskDelete(StartTask_Handler); /* ɾ����ʼ���� */
     taskEXIT_CRITICAL();            /* �˳��ٽ��� */

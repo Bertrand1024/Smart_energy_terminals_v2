@@ -94,6 +94,9 @@ file(GLOB_RECURSE SYSTEM_SOURCES
     ${CMAKE_SOURCE_DIR}/src/system/*/*.c
 )
 
+# 添加 syscalls.c
+list(APPEND SYSTEM_SOURCES ${CMAKE_SOURCE_DIR}/src/system/syscalls.c)
+
 # 启动文件
 set(STARTUP_FILE
     ${CMAKE_SOURCE_DIR}/src/system/startup_stm32f407xx.s
