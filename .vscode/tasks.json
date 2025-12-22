@@ -4,9 +4,13 @@
         {
             "label": "Build (CMake + Ninja)",
             "type": "shell",
-            "command": "cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -S . -B build & ninja -C build",
+            "command": "cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -S . -B build && ninja -C build",
             "options": {
-                "cwd": "${workspaceFolder}"
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "cmd.exe",
+                    "args": ["/d", "/c"]
+                }
             },
             "problemMatcher": [],
             "group": {
@@ -25,19 +29,13 @@
         {
             "label": "Flash (DAP-Link)",
             "type": "shell",
-            "command": "openocd",
-            "args": [
-                "-f",
-                "interface/cmsis-dap.cfg",
-                "-f",
-                "target/stm32f4x.cfg",
-                "-c",
-                "adapter speed 1000",
-                "-c",
-                "program build/SmartEnergy_Monitor.elf verify reset exit"
-            ],
+            "command": "openocd -f interface/cmsis-dap.cfg -f target/stm32f4x.cfg -c \"adapter speed 1000\" -c \"program build/SmartEnergy_Monitor.elf verify reset exit\"",
             "options": {
-                "cwd": "${workspaceFolder}"
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "cmd.exe",
+                    "args": ["/d", "/c"]
+                }
             },
             "problemMatcher": [],
             "group": "none",
@@ -46,6 +44,28 @@
                 "reveal": "always",
                 "focus": false,
                 "panel": "shared",
+                "showReuseMessage": false,
+                "clear": true
+            }
+        },
+        {
+            "label": "显示内存占用",
+            "type": "shell",
+            "command": "type build_modbus.log | findstr \"Memory FLASH: RAM: CCMRAM: EXTSRAM:\"",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "cmd.exe",
+                    "args": ["/d", "/c"]
+                }
+            },
+            "problemMatcher": [],
+            "group": "none",
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": true,
+                "panel": "dedicated",
                 "showReuseMessage": false,
                 "clear": true
             }
