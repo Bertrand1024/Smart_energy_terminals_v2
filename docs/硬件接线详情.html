@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能能源监控终端 - 硬件接线详情</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Microsoft YaHei', Arial, sans-serif; background: #f0f2f5; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { text-align: center; color: #1a73e8; margin-bottom: 20px; }
+        h2 { color: #333; margin: 20px 0 10px; border-left: 4px solid #1a73e8; padding-left: 10px; }
+        .diagram-container { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin: 10px 0; background: white; border-radius: 8px; overflow: hidden; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #1a73e8; color: white; }
+        tr:hover { background: #f5f5f5; }
+        .warning { background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px 15px; margin: 10px 0; border-radius: 4px; }
+        .info { background: #e3f2fd; border-left: 4px solid #2196f3; padding: 10px 15px; margin: 10px 0; border-radius: 4px; }
+        .pin-red { color: #f44336; font-weight: bold; }
+        .pin-orange { color: #ff5722; font-weight: bold; }
+        .pin-green { color: #4caf50; font-weight: bold; }
+        .pin-blue { color: #2196f3; font-weight: bold; }
+        .pin-purple { color: #9c27b0; font-weight: bold; }
+        .pin-black { color: #333; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 智能能源监控终端 - 硬件接线详情</h1>
+        
+        <div class="diagram-container">
+            <h2>📊 接线原理图</h2>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 950 650" style="width:100%;height:auto;">
+                <!-- 背景 -->
+                <rect width="950" height="650" fill="#fafafa"/>
+                
+                <!-- 标题 -->
+                <text x="475" y="30" text-anchor="middle" fill="#1a73e8" font-size="16" font-weight="bold">智能能源监控终端接线图</text>
+                
+                <!-- 充电宝 -->
+                <rect x="30" y="280" width="120" height="70" rx="10" fill="#4a90d9" stroke="#2c5aa0" stroke-width="2"/>
+                <text x="90" y="305" text-anchor="middle" fill="white" font-size="12" font-weight="bold">🔋 充电宝</text>
+                <text x="90" y="325" text-anchor="middle" fill="white" font-size="11">5V 3A输出</text>
+                <text x="90" y="342" text-anchor="middle" fill="#ffeb3b" font-size="10">Type-C</text>
+                <!-- USB输出口 -->
+                <rect x="150" y="300" width="20" height="30" rx="3" fill="#333"/>
+                <text x="160" y="345" text-anchor="middle" fill="#666" font-size="8">USB</text>
+                
+                <!-- STM32开发板 -->
+                <rect x="280" y="120" width="220" height="340" rx="8" fill="#1565c0" stroke="#0d47a1" stroke-width="3"/>
+                <text x="390" y="150" text-anchor="middle" fill="white" font-size="13" font-weight="bold">STM32F407ZGT6</text>
+                <text x="390" y="170" text-anchor="middle" fill="#bbdefb" font-size="10">正点原子探索者开发板</text>
+                
+                <!-- USB SLAVE口 -->
+                <rect x="260" y="300" width="20" height="30" rx="3" fill="#333"/>
+                <text x="270" y="345" text-anchor="middle" fill="#666" font-size="8">USB</text>
+                <text x="270" y="355" text-anchor="middle" fill="#666" font-size="8">SLAVE</text>
+                
+                <!-- 开发板引脚 - 左侧 3.3V -->
+                <rect x="285" y="195" width="60" height="20" rx="3" fill="#ff5722"/>
+                <text x="315" y="209" text-anchor="middle" fill="white" font-size="9" font-weight="bold">3.3V-1</text>
+                <circle cx="285" cy="205" r="5" fill="#ff5722" stroke="white" stroke-width="2"/>
+                
+                <rect x="285" y="220" width="60" height="20" rx="3" fill="#ff5722"/>
+                <text x="315" y="234" text-anchor="middle" fill="white" font-size="9" font-weight="bold">3.3V-2</text>
+                <circle cx="285" cy="230" r="5" fill="#ff5722" stroke="white" stroke-width="2"/>
+                
+                <!-- 开发板引脚 - 左侧 5V -->
+                <rect x="285" y="370" width="60" height="20" rx="3" fill="#f44336"/>
+                <text x="315" y="384" text-anchor="middle" fill="white" font-size="9" font-weight="bold">5V-1</text>
+                <circle cx="285" cy="380" r="5" fill="#f44336" stroke="white" stroke-width="2"/>
+                
+                <rect x="285" y="395" width="60" height="20" rx="3" fill="#f44336"/>
+                <text x="315" y="409" text-anchor="middle" fill="white" font-size="9" font-weight="bold">5V-2</text>
+                <circle cx="285" cy="405" r="5" fill="#f44336" stroke="white" stroke-width="2"/>
+                
+                <!-- 开发板引脚 - 左侧 GND -->
+                <rect x="285" y="420" width="60" height="20" rx="3" fill="#424242"/>
+                <text x="315" y="434" text-anchor="middle" fill="white" font-size="9" font-weight="bold">GND</text>
+                <circle cx="285" cy="430" r="5" fill="#424242" stroke="white" stroke-width="2"/>
+                
+                <!-- 开发板引脚 - 右侧 I2C -->
+                <rect x="435" y="195" width="60" height="20" rx="3" fill="#4caf50"/>
+                <text x="465" y="209" text-anchor="middle" fill="white" font-size="9" font-weight="bold">PB6</text>
+                <text x="465" y="188" text-anchor="middle" fill="#4caf50" font-size="8">SCL</text>
+                <circle cx="495" cy="205" r="5" fill="#4caf50" stroke="white" stroke-width="2"/>
+                
+                <rect x="435" y="220" width="60" height="20" rx="3" fill="#2196f3"/>
+                <text x="465" y="234" text-anchor="middle" fill="white" font-size="9" font-weight="bold">PB7</text>
+                <text x="465" y="213" text-anchor="middle" fill="#2196f3" font-size="8">SDA</text>
+                <circle cx="495" cy="230" r="5" fill="#2196f3" stroke="white" stroke-width="2"/>
+                
+                <!-- 开发板引脚 - 右侧 GPIO -->
+                <rect x="435" y="370" width="60" height="20" rx="3" fill="#9c27b0"/>
+                <text x="465" y="384" text-anchor="middle" fill="white" font-size="9" font-weight="bold">PG0</text>
+                <text x="465" y="363" text-anchor="middle" fill="#9c27b0" font-size="8">继电器控制</text>
+                <circle cx="495" cy="380" r="5" fill="#9c27b0" stroke="white" stroke-width="2"/>
+                
+                <!-- INA226模块 -->
+                <rect x="580" y="80" width="140" height="180" rx="8" fill="#43a047" stroke="#2e7d32" stroke-width="2"/>
+                <text x="650" y="105" text-anchor="middle" fill="white" font-size="12" font-weight="bold">📊 INA226</text>
+                <text x="650" y="125" text-anchor="middle" fill="#c8e6c9" font-size="10">电流/功率传感器</text>
+                
+                <!-- INA226引脚 - 左侧 -->
+                <text x="590" y="155" fill="white" font-size="9">VCC</text>
+                <circle cx="585" cy="152" r="4" fill="#ff5722"/>
+                
+                <text x="590" y="175" fill="white" font-size="9">GND</text>
+                <circle cx="585" cy="172" r="4" fill="#424242"/>
+                
+                <text x="590" y="195" fill="white" font-size="9">SCL</text>
+                <circle cx="585" cy="192" r="4" fill="#4caf50"/>
+                
+                <text x="590" y="215" fill="white" font-size="9">SDA</text>
+                <circle cx="585" cy="212" r="4" fill="#2196f3"/>
+                
+                <!-- INA226引脚 - 右侧 -->
+                <text x="680" y="155" fill="white" font-size="9">VBUS</text>
+                <circle cx="715" cy="152" r="4" fill="#ff5722"/>
+                
+                <text x="680" y="175" fill="white" font-size="9">VIN+</text>
+                <circle cx="715" cy="172" r="4" fill="#ff5722"/>
+                
+                <text x="680" y="195" fill="white" font-size="9">VIN-</text>
+                <circle cx="715" cy="192" r="4" fill="#ffeb3b"/>
+                
+                <!-- 继电器模块 -->
+                <rect x="580" y="340" width="140" height="160" rx="8" fill="#ef6c00" stroke="#e65100" stroke-width="2"/>
+                <text x="650" y="365" text-anchor="middle" fill="white" font-size="12" font-weight="bold">⚡ 继电器</text>
+                <text x="650" y="385" text-anchor="middle" fill="#ffe0b2" font-size="10">5V模块</text>
+                
+                <!-- 继电器引脚 - 左侧 -->
+                <text x="590" y="415" fill="white" font-size="9">DC+</text>
+                <circle cx="585" cy="412" r="4" fill="#f44336"/>
+                
+                <text x="590" y="435" fill="white" font-size="9">DC-</text>
+                <circle cx="585" cy="432" r="4" fill="#424242"/>
+                
+                <text x="590" y="455" fill="white" font-size="9">IN</text>
+                <circle cx="585" cy="452" r="4" fill="#9c27b0"/>
+                
+                <!-- 继电器引脚 - 右侧 -->
+                <text x="680" y="415" fill="white" font-size="9">COM</text>
+                <circle cx="715" cy="412" r="4" fill="#f44336"/>
+                
+                <text x="680" y="435" fill="white" font-size="9">NO</text>
+                <circle cx="715" cy="432" r="4" fill="#ffeb3b"/>
+                
+                <text x="680" y="455" fill="white" font-size="9">NC</text>
+                <circle cx="715" cy="452" r="4" fill="#9e9e9e"/>
+                <text x="680" y="475" fill="#ffcdd2" font-size="8">不接</text>
+                
+                <!-- 负载1 -->
+                <rect x="800" y="120" width="120" height="100" rx="8" fill="#7b1fa2" stroke="#4a148c" stroke-width="2"/>
+                <text x="860" y="150" text-anchor="middle" fill="white" font-size="11" font-weight="bold">📱 负载1</text>
+                <text x="860" y="170" text-anchor="middle" fill="#e1bee7" font-size="10">(3.3V 被监控)</text>
+                <text x="820" y="200" fill="white" font-size="9">VCC</text>
+                <circle cx="815" cy="197" r="4" fill="#ffeb3b"/>
+                <text x="880" y="200" fill="white" font-size="9">GND</text>
+                <circle cx="905" cy="197" r="4" fill="#424242"/>
+                
+                <!-- 负载2 -->
+                <rect x="800" y="370" width="120" height="100" rx="8" fill="#c2185b" stroke="#880e4f" stroke-width="2"/>
+                <text x="860" y="400" text-anchor="middle" fill="white" font-size="11" font-weight="bold">💡 负载2</text>
+                <text x="860" y="420" text-anchor="middle" fill="#f8bbd9" font-size="10">(5V 被保护)</text>
+                <text x="820" y="450" fill="white" font-size="9">VCC</text>
+                <circle cx="815" cy="447" r="4" fill="#ffeb3b"/>
+                <text x="880" y="450" fill="white" font-size="9">GND</text>
+                <circle cx="905" cy="447" r="4" fill="#424242"/>
+                
+                <!-- ========== 接线 ========== -->
+                
+                <!-- 充电宝 -> USB SLAVE (粗黑线) -->
+                <path d="M170 315 L260 315" stroke="#333" stroke-width="5" fill="none"/>
+                <text x="215" y="305" text-anchor="middle" fill="#333" font-size="9" font-weight="bold">5V USB</text>
+                
+                <!-- 3.3V-1 -> INA226 VCC (橙色) -->
+                <path d="M285 205 L220 205 L220 80 L585 80 L585 152" stroke="#ff5722" stroke-width="3" fill="none" marker-end="url(#arrowOrange)"/>
+                <text x="400" y="72" text-anchor="middle" fill="#ff5722" font-size="9">3.3V供电</text>
+                
+                <!-- 3.3V-2 -> INA226 VBUS/VIN+ (橙色虚线) -->
+                <path d="M285 230 L230 230 L230 60 L750 60 L750 162 L715 162" stroke="#ff5722" stroke-width="2" fill="none" stroke-dasharray="8,4"/>
+                <text x="500" y="52" text-anchor="middle" fill="#ff5722" font-size="9">3.3V (VBUS/VIN+)</text>
+                
+                <!-- GND -> INA226 GND (黑色) -->
+                <path d="M285 430 L240 430 L240 560 L560 560 L560 172 L585 172" stroke="#424242" stroke-width="2" fill="none"/>
+                
+                <!-- PB6 -> INA226 SCL (绿色) -->
+                <path d="M495 205 L540 205 L540 192 L585 192" stroke="#4caf50" stroke-width="2" fill="none"/>
+                <text x="540" y="185" text-anchor="middle" fill="#4caf50" font-size="8">SCL</text>
+                
+                <!-- PB7 -> INA226 SDA (蓝色) -->
+                <path d="M495 230 L530 230 L530 212 L585 212" stroke="#2196f3" stroke-width="2" fill="none"/>
+                <text x="530" y="245" text-anchor="middle" fill="#2196f3" font-size="8">SDA</text>
+                
+                <!-- INA226 VIN- -> 负载1 VCC (黄色) -->
+                <path d="M715 192 L760 192 L760 197 L815 197" stroke="#ffeb3b" stroke-width="3" fill="none"/>
+                <text x="765" y="185" text-anchor="middle" fill="#f9a825" font-size="8">电流采样</text>
+                
+                <!-- 负载1 GND -> 公共GND (黑色) -->
+                <path d="M905 197 L930 197 L930 580 L240 580" stroke="#424242" stroke-width="2" fill="none"/>
+                
+                <!-- 5V-1 -> 继电器 DC+ (红色) -->
+                <path d="M285 380 L250 380 L250 412 L585 412" stroke="#f44336" stroke-width="2" fill="none"/>
+                <text x="420" y="405" text-anchor="middle" fill="#f44336" font-size="8">线圈供电</text>
+                
+                <!-- GND -> 继电器 DC- (黑色) -->
+                <path d="M560 560 L560 432 L585 432" stroke="#424242" stroke-width="2" fill="none"/>
+                
+                <!-- PG0 -> 继电器 IN (紫色) -->
+                <path d="M495 380 L520 380 L520 452 L585 452" stroke="#9c27b0" stroke-width="2" fill="none"/>
+                <text x="520" y="420" text-anchor="middle" fill="#9c27b0" font-size="8">控制</text>
+                
+                <!-- 5V-2 -> 继电器 COM (红色) -->
+                <path d="M285 405 L260 405 L260 520 L740 520 L740 412 L715 412" stroke="#f44336" stroke-width="2" fill="none"/>
+                <text x="500" y="512" text-anchor="middle" fill="#f44336" font-size="8">5V电源</text>
+                
+                <!-- 继电器 NO -> 负载2 VCC (黄色) -->
+                <path d="M715 432 L760 432 L760 447 L815 447" stroke="#ffeb3b" stroke-width="3" fill="none"/>
+                <text x="765" y="425" text-anchor="middle" fill="#f9a825" font-size="8">开关输出</text>
+                
+                <!-- 负载2 GND -> 公共GND (黑色) -->
+                <path d="M905 447 L930 447 L930 580" stroke="#424242" stroke-width="2" fill="none"/>
+                
+                <!-- 公共GND标注 -->
+                <rect x="200" y="570" width="100" height="20" rx="3" fill="#424242"/>
+                <text x="250" y="584" text-anchor="middle" fill="white" font-size="9" font-weight="bold">公共GND</text>
+                
+                <!-- 图例 -->
+                <rect x="30" y="520" width="180" height="110" rx="8" fill="white" stroke="#ddd" stroke-width="1"/>
+                <text x="120" y="540" text-anchor="middle" fill="#333" font-size="11" font-weight="bold">📋 图例</text>
+                
+                <line x1="45" y1="560" x2="75" y2="560" stroke="#f44336" stroke-width="3"/>
+                <text x="85" y="564" fill="#333" font-size="9">5V电源线</text>
+                
+                <line x1="45" y1="580" x2="75" y2="580" stroke="#ff5722" stroke-width="3"/>
+                <text x="85" y="584" fill="#333" font-size="9">3.3V电源线</text>
+                
+                <line x1="45" y1="600" x2="75" y2="600" stroke="#424242" stroke-width="2"/>
+                <text x="85" y="604" fill="#333" font-size="9">GND地线</text>
+                
+                <line x1="45" y1="620" x2="75" y2="620" stroke="#9c27b0" stroke-width="2"/>
+                <text x="85" y="624" fill="#333" font-size="9">控制信号</text>
+            </svg>
+        </div>
+        
+        <h2>📋 硬件清单</h2>
+        <table>
+            <tr><th>设备</th><th>型号/规格</th><th>数量</th></tr>
+            <tr><td>开发板</td><td>正点原子探索者 STM32F407ZGT6</td><td>1</td></tr>
+            <tr><td>电流传感器</td><td>INA226模块</td><td>1</td></tr>
+            <tr><td>继电器</td><td>5V继电器模块</td><td>1</td></tr>
+            <tr><td>负载1</td><td>3.3V设备（被监控）</td><td>1</td></tr>
+            <tr><td>负载2</td><td>5V设备（被保护）</td><td>1</td></tr>
+            <tr><td>电源</td><td>充电宝 5V 3A输出</td><td>1</td></tr>
+        </table>
+        
+        <h2>🔗 INA226模块接线</h2>
+        <table>
+            <tr><th>INA226引脚</th><th>连接到</th><th>说明</th></tr>
+            <tr><td class="pin-orange">VCC</td><td>开发板 3.3V-1</td><td>芯片供电</td></tr>
+            <tr><td class="pin-black">GND</td><td>开发板 GND</td><td>公共地</td></tr>
+            <tr><td class="pin-green">SCL</td><td>开发板 PB6</td><td>I2C时钟</td></tr>
+            <tr><td class="pin-blue">SDA</td><td>开发板 PB7</td><td>I2C数据</td></tr>
+            <tr><td class="pin-orange">VBUS</td><td>开发板 3.3V-2</td><td>总线电压监测</td></tr>
+            <tr><td class="pin-orange">VIN+</td><td>开发板 3.3V-2</td><td>电流采样正极</td></tr>
+            <tr><td style="color:#f9a825;font-weight:bold;">VIN-</td><td>负载1 VCC</td><td>电流采样负极</td></tr>
+        </table>
+        
+        <h2>⚡ 继电器模块接线</h2>
+        <table>
+            <tr><th>继电器引脚</th><th>连接到</th><th>说明</th></tr>
+            <tr><td class="pin-red">DC+</td><td>开发板 5V-1</td><td>线圈供电正极</td></tr>
+            <tr><td class="pin-black">DC-</td><td>开发板 GND</td><td>线圈供电负极</td></tr>
+            <tr><td class="pin-purple">IN</td><td>开发板 PG0</td><td>控制信号</td></tr>
+            <tr><td class="pin-red">COM</td><td>开发板 5V-2</td><td>公共端（电源输入）</td></tr>
+            <tr><td style="color:#f9a825;font-weight:bold;">NO</td><td>负载2 VCC</td><td>常开端（开关输出）</td></tr>
+            <tr><td style="color:#9e9e9e;">NC</td><td>不接</td><td>常闭端</td></tr>
+        </table>
+        
+        <h2>📱 负载接线</h2>
+        <table>
+            <tr><th>负载</th><th>VCC连接</th><th>GND连接</th><th>电压</th><th>功能</th></tr>
+            <tr><td>负载1</td><td>INA226 VIN-</td><td>开发板 GND</td><td>3.3V</td><td>被监控设备</td></tr>
+            <tr><td>负载2</td><td>继电器 NO</td><td>开发板 GND</td><td>5V</td><td>被保护设备</td></tr>
+        </table>
+        
+        <h2>⚙️ 工作原理</h2>
+        <div class="info">
+            <strong>正常工作：</strong>INA226监测负载1电流/功率 → 继电器闭合 → 负载2正常供电
+        </div>
+        <div class="warning">
+            <strong>报警触发：</strong>负载1过流/过功率 → STM32触发报警 → 继电器断开 → 负载2断电保护
+        </div>
+        <div class="info">
+            <strong>报警解除：</strong>负载1数据恢复正常 → 继电器自动闭合 → 负载2重新上电
+        </div>
+        
+        <h2>⚠️ 注意事项</h2>
+        <div class="warning">
+            <ul style="margin-left:20px;">
+                <li><strong>所有GND必须连接在一起</strong>（公共地）</li>
+                <li><strong>INA226的VBUS和VIN+可以接在一起</strong>（都接3.3V）</li>
+                <li><strong>继电器跳线帽HL设置</strong>：根据实际模块设置高/低电平触发</li>
+                <li><strong>负载1电流限制</strong>：3.3V输出口电流有限，负载1不宜过大</li>
+            </ul>
+        </div>
+        
+        <h2>📌 开发板引脚使用汇总</h2>
+        <table>
+            <tr><th>引脚</th><th>功能</th><th>连接设备</th></tr>
+            <tr><td class="pin-orange">3.3V-1</td><td>电源输出</td><td>INA226 VCC</td></tr>
+            <tr><td class="pin-orange">3.3V-2</td><td>电源输出</td><td>INA226 VBUS/VIN+</td></tr>
+            <tr><td class="pin-red">5V-1</td><td>电源输出</td><td>继电器 DC+</td></tr>
+            <tr><td class="pin-red">5V-2</td><td>电源输出</td><td>继电器 COM</td></tr>
+            <tr><td class="pin-black">GND</td><td>公共地</td><td>所有设备GND</td></tr>
+            <tr><td class="pin-green">PB6</td><td>I2C1_SCL</td><td>INA226 SCL</td></tr>
+            <tr><td class="pin-blue">PB7</td><td>I2C1_SDA</td><td>INA226 SDA</td></tr>
+            <tr><td class="pin-purple">PG0</td><td>GPIO_Output</td><td>继电器 IN</td></tr>
+        </table>
+        
+        <p style="text-align:center;color:#999;margin-top:30px;">
+            智能能源监控终端 © 2025 | 文档生成时间: 2025-12-19
+        </p>
+    </div>
+</body>
+</html>

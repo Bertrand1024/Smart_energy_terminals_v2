@@ -43,6 +43,9 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/src/bsp/sram
     ${CMAKE_SOURCE_DIR}/src/bsp/timer
     ${CMAKE_SOURCE_DIR}/src/bsp/ethernet
+    ${CMAKE_SOURCE_DIR}/src/bsp/i2c
+    ${CMAKE_SOURCE_DIR}/src/bsp/ina226
+    ${CMAKE_SOURCE_DIR}/src/bsp/relay
     
     # 应用层
     ${CMAKE_SOURCE_DIR}/src/app
@@ -159,6 +162,7 @@ target_link_options(${PROJECT_NAME}.elf PRIVATE
     -T${LINKER_SCRIPT}
     -Wl,-Map=${PROJECT_NAME}.map,--cref
     -Wl,--print-memory-usage
+    -u _printf_float  # 启用浮点数printf支持
 )
 
 # ==============================================================================

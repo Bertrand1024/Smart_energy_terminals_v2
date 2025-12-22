@@ -145,10 +145,7 @@ uint8_t lwip_comm_init(void)
     IP4_ADDR(&ipaddr, g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
     IP4_ADDR(&netmask, g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
     IP4_ADDR(&gw, g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
-    printf("����en��MAC��ַΪ:................%d.%d.%d.%d.%d.%d\r\n", g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2], g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
-    printf("��̬IP��ַ........................%d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
-    printf("��������..........................%d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
-    printf("Ĭ������..........................%d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
+    
 #endif  /* �������б�������һ������ */
     netif_init_flag = netif_add(&g_lwip_netif, (const ip_addr_t *)&ipaddr, (const ip_addr_t *)&netmask, (const ip_addr_t *)&gw, NULL, &ethernetif_init, &tcpip_input);
 
@@ -291,25 +288,24 @@ void lwip_periodic_handle(void *argument)
                     if (ip != 0)
                     {
                         g_lwipdev.dhcpstatus = 2;         /* DHCP�ɹ� */
-                        printf("����en��MAC��ַΪ:................%d.%d.%d.%d.%d.%d\r\n", g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2], g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
+                        
                         /* ������ͨ��DHCP��ȡ����IP��ַ */
                         g_lwipdev.ip[3] = (uint8_t)(ip >> 24);
                         g_lwipdev.ip[2] = (uint8_t)(ip >> 16);
                         g_lwipdev.ip[1] = (uint8_t)(ip >> 8);
                         g_lwipdev.ip[0] = (uint8_t)(ip);
-                        printf("ͨ��DHCP��ȡ��IP��ַ..............%d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+                        
                         /* ����ͨ��DHCP��ȡ�������������ַ */
                         g_lwipdev.netmask[3] = (uint8_t)(netmask >> 24);
                         g_lwipdev.netmask[2] = (uint8_t)(netmask >> 16);
                         g_lwipdev.netmask[1] = (uint8_t)(netmask >> 8);
                         g_lwipdev.netmask[0] = (uint8_t)(netmask);
-                        printf("ͨ��DHCP��ȡ����������............%d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
+                        
                         /* ������ͨ��DHCP��ȡ����Ĭ������ */
                         g_lwipdev.gateway[3] = (uint8_t)(gw >> 24);
                         g_lwipdev.gateway[2] = (uint8_t)(gw >> 16);
                         g_lwipdev.gateway[1] = (uint8_t)(gw >> 8);
                         g_lwipdev.gateway[0] = (uint8_t)(gw);
-                        printf("ͨ��DHCP��ȡ����Ĭ������..........%d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
                         
                         g_lwipdev.lwip_display_fn(2);
                     }

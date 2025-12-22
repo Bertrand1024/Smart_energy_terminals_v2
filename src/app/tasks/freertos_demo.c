@@ -27,6 +27,8 @@
 #include "lwipopts.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "sensor_task.h"
+#include "alarm_task.h"
 #include <stdio.h>
 
 
@@ -37,7 +39,7 @@
  * ����: ������ �������ȼ� ��ջ��С ��������
  */
 #define START_TASK_PRIO         5           /* �������ȼ� */
-#define START_STK_SIZE          128         /* �����ջ��С */
+#define START_STK_SIZE          512         /* �����ջ��С (增加到512字=2KB) */
 TaskHandle_t StartTask_Handler;             /* ������ */
 void start_task(void *pvParameters);        /* ������ */
 
@@ -45,7 +47,7 @@ void start_task(void *pvParameters);        /* ������ */
  * ����: ������ �������ȼ� ��ջ��С ��������
  */
 #define LWIP_DMEO_TASK_PRIO     11          /* �������ȼ� */
-#define LWIP_DMEO_STK_SIZE      768         /* �����ջ��С (优化: 减少任务栈) */
+#define LWIP_DMEO_STK_SIZE      1024        /* �����ջ��С (增加到1024字=4KB) */
 TaskHandle_t LWIP_Task_Handler;             /* ������ */
 void lwip_demo_task(void *pvParameters);    /* ������ */
 
@@ -53,9 +55,23 @@ void lwip_demo_task(void *pvParameters);    /* ������ */
  * ����: ������ �������ȼ� ��ջ��С ��������
  */
 #define LED_TASK_PRIO           10          /* �������ȼ� */
-#define LED_STK_SIZE            128         /* �����ջ��С */
+#define LED_STK_SIZE            256         /* �����ջ��С (增加到256字=1KB) */
 TaskHandle_t LEDTask_Handler;               /* ������ */
 void led_task(void *pvParameters);          /* ������ */
+
+/* SENSOR_TASK ���� ����
+ * ����: ������ �������ȼ� ��ջ��С ��������
+ */
+#define SENSOR_TASK_PRIO        9           /* �������ȼ� */
+#define SENSOR_STK_SIZE         512         /* �����ջ��С (512字=2KB) */
+TaskHandle_t SensorTask_Handler;            /* ������ */
+
+/* ALARM_TASK ���� ����
+ * ����: ������ �������ȼ� ��ջ��С ��������
+ */
+#define ALARM_TASK_PRIO         8           /* �������ȼ� */
+#define ALARM_STK_SIZE          384         /* �����ջ��С (384字=1.5KB) */
+TaskHandle_t AlarmTask_Handler;             /* ������ */
 /******************************************************************************************************/
 
 
@@ -132,7 +148,7 @@ void start_task(void *pvParameters)
 {
     pvParameters = pvParameters;
     
-    printf("[FreeRTOS] Start task running...\r\n");
+    printf("[RTOS] Scheduler started\r\n");
     
     g_lwipdev.lwip_display_fn = lwip_test_ui;
     
@@ -153,19 +169,20 @@ void start_task(void *pvParameters)
         LED1_TOGGLE();
     }
     
-    printf("[lwIP] Network stack initialized successfully!\r\n");
+    printf("[lwIP] Network stack ready\r\n");
     
     /* ��ʾ��ʼ���ɹ� */
     lwip_test_ui(2);    /* ���غ�벿��UI */
     
     /* 打印网络配置信息 */
-    printf("\r\n========================================\r\n");
-    printf("  Network Configuration\r\n");
+    printf("\r\n");
+    printf("========================================\r\n");
+    printf("   Network Configuration\r\n");
     printf("========================================\r\n");
     
 #if LWIP_DHCP
-    printf("DHCP: Enabled\r\n");
-    printf("Waiting for DHCP...\r\n");
+    printf("DHCP         : Enabled\r\n");
+    printf("Status       : Waiting for DHCP...\r\n");
     
     /* ���DHCP��ʹ�ܣ��ȴ�DHCP��ȡ�ɹ�/��ʱ */
     while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))
@@ -175,28 +192,28 @@ void start_task(void *pvParameters)
     
     if (g_lwipdev.dhcpstatus == 2)
     {
-        printf("DHCP: Success\r\n");
+        printf("DHCP Status  : Success\r\n");
     }
     else
     {
-        printf("DHCP: Timeout, using static IP\r\n");
+        printf("DHCP Status  : Timeout (using static IP)\r\n");
     }
 #else
-    printf("DHCP: Disabled (Static IP)\r\n");
+    printf("DHCP         : Disabled\r\n");
 #endif
     
-    printf("IP Address  : %d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
-    printf("Netmask     : %d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
-    printf("Gateway     : %d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
-    printf("MAC Address : %02X:%02X:%02X:%02X:%02X:%02X\r\n", 
+    printf("IP Address   : %d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+    printf("Netmask      : %d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
+    printf("Gateway      : %d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
+    printf("MAC Address  : %02X:%02X:%02X:%02X:%02X:%02X\r\n", 
            g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2],
            g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
     
     uint8_t speed = ethernet_chip_get_speed();
-    printf("Link Speed  : %s\r\n", speed ? "100Mbps" : "10Mbps");
+    printf("Link Speed   : %s\r\n", speed ? "100 Mbps" : "10 Mbps");
     printf("========================================\r\n\r\n");
     
-    printf("[FreeRTOS] Creating application tasks...\r\n");
+    printf("[RTOS] Creating application tasks...\r\n");
     
     taskENTER_CRITICAL();           /* �����ٽ��� */
 
@@ -207,7 +224,7 @@ void start_task(void *pvParameters)
                 (void*          )NULL,
                 (UBaseType_t    )LWIP_DMEO_TASK_PRIO,
                 (TaskHandle_t*  )&LWIP_Task_Handler);
-    printf("[FreeRTOS] lwIP task created (Priority: %d, Stack: %d)\r\n", LWIP_DMEO_TASK_PRIO, LWIP_DMEO_STK_SIZE);
+    printf("  - lwIP task (Priority: %d, Stack: %d bytes)\r\n", LWIP_DMEO_TASK_PRIO, LWIP_DMEO_STK_SIZE * 4);
 
     /* LED�������� */
     xTaskCreate((TaskFunction_t )led_task,
@@ -216,10 +233,31 @@ void start_task(void *pvParameters)
                 (void*          )NULL,
                 (UBaseType_t    )LED_TASK_PRIO,
                 (TaskHandle_t*  )&LEDTask_Handler);
-    printf("[FreeRTOS] LED task created (Priority: %d, Stack: %d)\r\n", LED_TASK_PRIO, LED_STK_SIZE);
+    printf("  - LED task (Priority: %d, Stack: %d bytes)\r\n", LED_TASK_PRIO, LED_STK_SIZE * 4);
     
-    printf("\r\n[System] All tasks created successfully!\r\n");
-    printf("[System] System is ready. You can now ping this device.\r\n");
+    /* �������ݲɼ����� */
+    xTaskCreate((TaskFunction_t )sensor_task,
+                (const char*    )"sensor_task",
+                (uint16_t       )SENSOR_STK_SIZE,
+                (void*          )NULL,
+                (UBaseType_t    )SENSOR_TASK_PRIO,
+                (TaskHandle_t*  )&SensorTask_Handler);
+    printf("  - Sensor task (Priority: %d, Stack: %d bytes)\r\n", SENSOR_TASK_PRIO, SENSOR_STK_SIZE * 4);
+    
+    /* ���������� */
+    xTaskCreate((TaskFunction_t )alarm_task,
+                (const char*    )"alarm_task",
+                (uint16_t       )ALARM_STK_SIZE,
+                (void*          )NULL,
+                (UBaseType_t    )ALARM_TASK_PRIO,
+                (TaskHandle_t*  )&AlarmTask_Handler);
+    printf("  - Alarm task (Priority: %d, Stack: %d bytes)\r\n", ALARM_TASK_PRIO, ALARM_STK_SIZE * 4);
+    
+    printf("\r\n");
+    printf("========================================\r\n");
+    printf("   System Ready!\r\n");
+    printf("========================================\r\n");
+    printf("You can now ping: %d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
     printf("========================================\r\n\r\n");
                 
     vTaskDelete(StartTask_Handler); /* ɾ����ʼ���� */

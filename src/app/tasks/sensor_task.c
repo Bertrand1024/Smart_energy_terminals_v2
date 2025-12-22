@@ -1,0 +1,143 @@
+/**
+ ****************************************************************************************************
+ * @file        sensor_task.c
+ * @author      Smart Energy Terminal Team
+ * @version     V1.0
+ * @date        2025-12-22
+ * @brief       传感器数据采集任务实现
+ ****************************************************************************************************
+ */
+
+#include "sensor_task.h"
+#include "ina226/ina226.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "queue.h"
+#include <stdio.h>
+#include <string.h>
+
+/* 滑动平均滤波器参数 */
+#define FILTER_SIZE 10
+
+/* 滤波器缓冲区 */
+static float voltage_buf[FILTER_SIZE] = {0};
+static float current_buf[FILTER_SIZE] = {0};
+static float power_buf[FILTER_SIZE] = {0};
+static uint8_t filter_index = 0;
+
+/* 电能累计 */
+static float total_energy_wh = 0.0f;
+static uint32_t last_time_ms = 0;
+
+/* 数据队列 */
+QueueHandle_t xQueue_Data = NULL;
+
+/**
+ * @brief 滑动平均滤波
+ * @param buf 缓冲区
+ * @param new_value 新值
+ * @return 滤波后的值
+ */
+static float moving_average(float *buf, float new_value)
+{
+    buf[filter_index] = new_value;
+    
+    float sum = 0.0f;
+    for (int i = 0; i < FILTER_SIZE; i++)
+    {
+        sum += buf[i];
+    }
+    
+    return sum / FILTER_SIZE;
+}
+
+/**
+ * @brief 传感器数据采集任务
+ * @param pvParameters 未使用
+ */
+void sensor_task(void *pvParameters)
+{
+    INA226_Data_t raw_data;
+    sensor_data_t sensor_data;
+    
+    printf("[Sensor] Task started\r\n");
+    
+    /* 立即创建数据队列 (队列长度10) - 必须在报警任务使用前创建 */
+    xQueue_Data = xQueueCreate(10, sizeof(sensor_data_t));
+    if (xQueue_Data == NULL)
+    {
+        printf("[Sensor] Queue create failed!\r\n");
+        vTaskDelete(NULL);
+        return;
+    }
+    printf("[Sensor] Queue created\r\n");
+    
+    /* 等待系统稳定 (延时2秒) */
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    
+    /* 初始化INA226 */
+    if (ina226_init() != 0)
+    {
+        printf("[Sensor] INA226 init failed!\r\n");
+        vTaskDelete(NULL);
+        return;
+    }
+    printf("[Sensor] INA226 initialized\r\n");
+    
+    /* 初始化时间戳 */
+    last_time_ms = xTaskGetTickCount();
+    
+    /* 任务循环 - 20ms周期 */
+    for (;;)
+    {
+        /* 读取INA226原始数据 */
+        if (ina226_read_data(&raw_data) == 0)
+        {
+            /* 滑动平均滤波 */
+            float filtered_voltage = moving_average(voltage_buf, raw_data.voltage);
+            float filtered_current = moving_average(current_buf, raw_data.current);
+            float filtered_power = moving_average(power_buf, raw_data.power);
+            
+            /* 计算电能累计 (Wh) */
+            uint32_t current_time_ms = xTaskGetTickCount();
+            float delta_time_h = (current_time_ms - last_time_ms) / 3600000.0f;
+            total_energy_wh += filtered_power * delta_time_h;
+            last_time_ms = current_time_ms;
+            
+            /* 更新滤波器索引 */
+            filter_index = (filter_index + 1) % FILTER_SIZE;
+            
+            /* 填充传感器数据 */
+            sensor_data.voltage = filtered_voltage;
+            sensor_data.current = filtered_current;
+            sensor_data.power = filtered_power;
+            sensor_data.energy = total_energy_wh;
+            sensor_data.timestamp = current_time_ms;
+            
+            /* 发送到队列 (队列满时覆盖旧数据) */
+            if (uxQueueSpacesAvailable(xQueue_Data) == 0)
+            {
+                /* 队列满，丢弃最旧的数据 */
+                sensor_data_t dummy;
+                xQueueReceive(xQueue_Data, &dummy, 0);
+            }
+            xQueueSend(xQueue_Data, &sensor_data, 0);
+            
+            /* 调试输出 (每1秒输出一次) */
+            static uint32_t last_print = 0;
+            if (current_time_ms - last_print >= 1000)
+            {
+                printf("[DATA] %.2fV | %.3fA | %.2fW | %.3fWh\r\n",
+                       filtered_voltage, filtered_current, filtered_power, total_energy_wh);
+                last_print = current_time_ms;
+            }
+        }
+        else
+        {
+            printf("[Sensor] INA226 read error!\r\n");
+        }
+        
+        /* 20ms周期延时 */
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
