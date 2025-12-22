@@ -31,6 +31,7 @@ static uint32_t last_time_ms = 0;
 
 /* 数据队列 */
 QueueHandle_t xQueue_Data = NULL;
+QueueHandle_t xQueue_GUI  = NULL;
 
 /**
  * @brief 滑动平均滤波
@@ -62,15 +63,16 @@ void sensor_task(void *pvParameters)
     
     printf("[Sensor] Task started\r\n");
     
-    /* 立即创建数据队列 (队列长度10) - 必须在报警任务使用前创建 */
+    /* 立即创建数据队列 (队列长度10) */
     xQueue_Data = xQueueCreate(10, sizeof(sensor_data_t));
-    if (xQueue_Data == NULL)
+    xQueue_GUI  = xQueueCreate(10, sizeof(sensor_data_t));
+    if (xQueue_Data == NULL || xQueue_GUI == NULL)
     {
         printf("[Sensor] Queue create failed!\r\n");
         vTaskDelete(NULL);
         return;
     }
-    printf("[Sensor] Queue created\r\n");
+    printf("[Sensor] Queues created (Alarm & GUI)\r\n");
     
     /* 等待系统稳定 (延时2秒) */
     vTaskDelay(pdMS_TO_TICKS(2000));
@@ -114,14 +116,21 @@ void sensor_task(void *pvParameters)
             sensor_data.energy = total_energy_wh;
             sensor_data.timestamp = current_time_ms;
             
-            /* 发送到队列 (队列满时覆盖旧数据) */
+            /* 发送到报警队列 */
             if (uxQueueSpacesAvailable(xQueue_Data) == 0)
             {
-                /* 队列满，丢弃最旧的数据 */
                 sensor_data_t dummy;
                 xQueueReceive(xQueue_Data, &dummy, 0);
             }
             xQueueSend(xQueue_Data, &sensor_data, 0);
+
+            /* 发送到GUI队列 */
+            if (uxQueueSpacesAvailable(xQueue_GUI) == 0)
+            {
+                sensor_data_t dummy;
+                xQueueReceive(xQueue_GUI, &dummy, 0);
+            }
+            xQueueSend(xQueue_GUI, &sensor_data, 0);
             
             /* 调试输出 (每1秒输出一次) */
             static uint32_t last_print = 0;

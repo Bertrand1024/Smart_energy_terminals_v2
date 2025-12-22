@@ -1,23 +1,13 @@
 /**
  ****************************************************************************************************
  * @file        freertos_demo.c
- * @author      ����ԭ���Ŷ�(ALIENTEK)
- * @version     V1.0
- * @date        2022-01-11
- * @brief       lwIP+FreeRTOS����ϵͳ��ֲʵ��
- * @license     Copyright (c) 2020-2032, �������������ӿƼ����޹�˾
- ****************************************************************************************************
- * @attention
- *
- * ʵ��ƽ̨:����ԭ�� ̽���� F407������
- * ������Ƶ:www.yuanzige.com
- * ������̳:www.openedv.com
- * ��˾��ַ:www.alientek.com
- * �����ַ:openedv.taobao.com
- *
+ * @author      Smart Energy Terminal Team
+ * @version     V2.0
+ * @date        2025-12-22
+ * @brief       FreeRTOS + lwIP + V1 Style GUI Task Integration
  ****************************************************************************************************
  */
- 
+
 #include "freertos_demo.h"
 #include "led/led.h"
 #include "lcd/lcd.h"
@@ -29,106 +19,43 @@
 #include "task.h"
 #include "sensor_task.h"
 #include "alarm_task.h"
+#include "gui_task.h"
 #include <stdio.h>
 
+/* Task Priorities */
+#define START_TASK_PRIO         5
+#define LWIP_DMEO_TASK_PRIO     11
+#define LED_TASK_PRIO           10
+#define SENSOR_TASK_PRIO        9
+#define ALARM_TASK_PRIO         8
+#define GUI_TASK_PRIO           7
 
-/******************************************************************************************************/
-/*FreeRTOS����*/
+/* Task Stack Sizes (Words) */
+#define START_STK_SIZE          512
+#define LWIP_DMEO_STK_SIZE      1024
+#define LED_STK_SIZE            256
+#define SENSOR_STK_SIZE         512
+#define ALARM_STK_SIZE          384
+#define GUI_STK_SIZE            512
 
-/* START_TASK ���� ����
- * ����: ������ �������ȼ� ��ջ��С ��������
- */
-#define START_TASK_PRIO         5           /* �������ȼ� */
-#define START_STK_SIZE          512         /* �����ջ��С (增加到512字=2KB) */
-TaskHandle_t StartTask_Handler;             /* ������ */
-void start_task(void *pvParameters);        /* ������ */
+/* Task Handlers */
+TaskHandle_t StartTask_Handler;
+TaskHandle_t LWIP_Task_Handler;
+TaskHandle_t LEDTask_Handler;
+TaskHandle_t SensorTask_Handler;
+TaskHandle_t AlarmTask_Handler;
+TaskHandle_t GUITask_Handler;
 
-/* LWIP_DEMO ���� ����
- * ����: ������ �������ȼ� ��ջ��С ��������
- */
-#define LWIP_DMEO_TASK_PRIO     11          /* �������ȼ� */
-#define LWIP_DMEO_STK_SIZE      1024        /* �����ջ��С (增加到1024字=4KB) */
-TaskHandle_t LWIP_Task_Handler;             /* ������ */
-void lwip_demo_task(void *pvParameters);    /* ������ */
-
-/* LED_TASK ���� ����
- * ����: ������ �������ȼ� ��ջ��С ��������
- */
-#define LED_TASK_PRIO           10          /* �������ȼ� */
-#define LED_STK_SIZE            256         /* �����ջ��С (增加到256字=1KB) */
-TaskHandle_t LEDTask_Handler;               /* ������ */
-void led_task(void *pvParameters);          /* ������ */
-
-/* SENSOR_TASK ���� ����
- * ����: ������ �������ȼ� ��ջ��С ��������
- */
-#define SENSOR_TASK_PRIO        9           /* �������ȼ� */
-#define SENSOR_STK_SIZE         512         /* �����ջ��С (512字=2KB) */
-TaskHandle_t SensorTask_Handler;            /* ������ */
-
-/* ALARM_TASK ���� ����
- * ����: ������ �������ȼ� ��ջ��С ��������
- */
-#define ALARM_TASK_PRIO         8           /* �������ȼ� */
-#define ALARM_STK_SIZE          384         /* �����ջ��С (384字=1.5KB) */
-TaskHandle_t AlarmTask_Handler;             /* ������ */
-/******************************************************************************************************/
-
+/* Task Prototypes */
+void start_task(void *pvParameters);
+void lwip_demo_task(void *pvParameters);
+void led_task(void *pvParameters);
 
 /**
- * @breif       ����UI
- * @param       mode :  bit0:0,������;1,����ǰ�벿��UI
- *                      bit1:0,������;1,���غ�벿��UI
- * @retval      ��
- */
-void lwip_test_ui(uint8_t mode)
-{
-    uint8_t speed;
-    uint8_t buf[30];
-    
-    if (mode & 1<< 0)
-    {
-        lcd_show_string(6, 10, 200, 32, 32, "STM32", DARKBLUE);
-        lcd_show_string(6, 40, lcddev.width, 24, 24, "lwIP Ping Test", DARKBLUE);
-        lcd_show_string(6, 70, 200, 16, 16, "ATOM@ALIENTEK", DARKBLUE);
-    }
-    
-    if (mode & 1 << 1)
-    {
-        lcd_show_string(5, 110, 200, 16, 16, "lwIP Init Successed", MAGENTA);
-        
-        if (g_lwipdev.dhcpstatus == 2)
-        {
-            sprintf((char*)buf,"DHCP IP:%d.%d.%d.%d",g_lwipdev.ip[0],g_lwipdev.ip[1],g_lwipdev.ip[2],g_lwipdev.ip[3]);     /* ��ʾ��̬IP��ַ */
-        }
-        else
-        {
-            sprintf((char*)buf,"Static IP:%d.%d.%d.%d",g_lwipdev.ip[0],g_lwipdev.ip[1],g_lwipdev.ip[2],g_lwipdev.ip[3]);    /* ��ӡ��̬IP��ַ */
-        }
-        
-        lcd_show_string(5, 130, 200, 16, 16, (char*)buf, MAGENTA);
-        
-        speed = ethernet_chip_get_speed();      /* �õ����� */
-        
-        if (speed)
-        {
-            lcd_show_string(5, 150, 200, 16, 16, "Ethernet Speed:100M", MAGENTA);
-        }
-        else
-        {
-            lcd_show_string(5, 150, 200, 16, 16, "Ethernet Speed:10M", MAGENTA);
-        }
-    }
-}
-
-/**
- * @breif       freertos_demo
- * @param       ��
- * @retval      ��
+ * @brief       Initialize FreeRTOS
  */
 void freertos_demo(void)
 {
-    /* start_task���� */
     xTaskCreate((TaskFunction_t )start_task,
                 (const char *   )"start_task",
                 (uint16_t       )START_STK_SIZE,
@@ -136,173 +63,74 @@ void freertos_demo(void)
                 (UBaseType_t    )START_TASK_PRIO,
                 (TaskHandle_t * )&StartTask_Handler);
 
-    vTaskStartScheduler(); /* ����������� */
+    vTaskStartScheduler();
 }
 
 /**
- * @brief       start_task
- * @param       pvParameters : �������(δ�õ�)
- * @retval      ��
+ * @brief       Start Task: Initializes network and application tasks
  */
 void start_task(void *pvParameters)
 {
-    pvParameters = pvParameters;
-    
     printf("[RTOS] Scheduler started\r\n");
     
-    g_lwipdev.lwip_display_fn = lwip_test_ui;
-    
-    g_lwipdev.lwip_display_fn = lwip_test_ui;
-    
-    lwip_test_ui(1);    /* ���غ�ǰ����UI */
-    
     printf("[lwIP] Initializing network stack...\r\n");
-    
     while (lwip_comm_init() != 0)
     {
         printf("[lwIP] Init failed! Retrying...\r\n");
-        lcd_show_string(30, 110, 200, 16, 16, "lwIP Init failed!!", RED);
-        delay_ms(500);
-        lcd_fill(30, 50, 200 + 30, 50 + 16, WHITE);
-        lcd_show_string(30, 110, 200, 16, 16, "Retrying...       ", RED);
-        delay_ms(500);
+        vTaskDelay(pdMS_TO_TICKS(500));
         LED1_TOGGLE();
     }
-    
     printf("[lwIP] Network stack ready\r\n");
     
-    /* ��ʾ��ʼ���ɹ� */
-    lwip_test_ui(2);    /* ���غ�벿��UI */
-    
-    /* 打印网络配置信息 */
-    printf("\r\n");
-    printf("========================================\r\n");
+    /* Display Network Config */
+    printf("\r\n========================================\r\n");
     printf("   Network Configuration\r\n");
     printf("========================================\r\n");
-    
-#if LWIP_DHCP
-    printf("DHCP         : Enabled\r\n");
-    printf("Status       : Waiting for DHCP...\r\n");
-    
-    /* ���DHCP��ʹ�ܣ��ȴ�DHCP��ȡ�ɹ�/��ʱ */
-    while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))
-    {
-        vTaskDelay(5);
-    }
-    
-    if (g_lwipdev.dhcpstatus == 2)
-    {
-        printf("DHCP Status  : Success\r\n");
-    }
-    else
-    {
-        printf("DHCP Status  : Timeout (using static IP)\r\n");
-    }
-#else
-    printf("DHCP         : Disabled\r\n");
-#endif
-    
     printf("IP Address   : %d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
-    printf("Netmask      : %d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
-    printf("Gateway      : %d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
     printf("MAC Address  : %02X:%02X:%02X:%02X:%02X:%02X\r\n", 
            g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2],
            g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
-    
     uint8_t speed = ethernet_chip_get_speed();
     printf("Link Speed   : %s\r\n", speed ? "100 Mbps" : "10 Mbps");
     printf("========================================\r\n\r\n");
     
     printf("[RTOS] Creating application tasks...\r\n");
-    
-    taskENTER_CRITICAL();           /* �����ٽ��� */
+    taskENTER_CRITICAL();
 
-    /* ����lwIP���� */
-    xTaskCreate((TaskFunction_t )lwip_demo_task,
-                (const char*    )"lwip_demo_task",
-                (uint16_t       )LWIP_DMEO_STK_SIZE, 
-                (void*          )NULL,
-                (UBaseType_t    )LWIP_DMEO_TASK_PRIO,
-                (TaskHandle_t*  )&LWIP_Task_Handler);
-    printf("  - lwIP task (Priority: %d, Stack: %d bytes)\r\n", LWIP_DMEO_TASK_PRIO, LWIP_DMEO_STK_SIZE * 4);
+    /* Create Application Tasks */
+    xTaskCreate(lwip_demo_task, "lwip_task",   LWIP_DMEO_STK_SIZE, NULL, LWIP_DMEO_TASK_PRIO, &LWIP_Task_Handler);
+    xTaskCreate(led_task,       "led_task",    LED_STK_SIZE,       NULL, LED_TASK_PRIO,       &LEDTask_Handler);
+    xTaskCreate(sensor_task,    "sensor_task", SENSOR_STK_SIZE,    NULL, SENSOR_TASK_PRIO,    &SensorTask_Handler);
+    xTaskCreate(alarm_task,     "alarm_task",  ALARM_STK_SIZE,     NULL, ALARM_TASK_PRIO,     &AlarmTask_Handler);
+    xTaskCreate(gui_task,       "gui_task",    GUI_STK_SIZE,       NULL, GUI_TASK_PRIO,       &GUITask_Handler);
 
-    /* LED�������� */
-    xTaskCreate((TaskFunction_t )led_task,
-                (const char*    )"led_task",
-                (uint16_t       )LED_STK_SIZE,
-                (void*          )NULL,
-                (UBaseType_t    )LED_TASK_PRIO,
-                (TaskHandle_t*  )&LEDTask_Handler);
-    printf("  - LED task (Priority: %d, Stack: %d bytes)\r\n", LED_TASK_PRIO, LED_STK_SIZE * 4);
+    printf("Tasks created: lwIP, LED, Sensor, Alarm, GUI (V1 Style)\r\n");
+    printf("System Ready!\r\n");
     
-    /* �������ݲɼ����� */
-    xTaskCreate((TaskFunction_t )sensor_task,
-                (const char*    )"sensor_task",
-                (uint16_t       )SENSOR_STK_SIZE,
-                (void*          )NULL,
-                (UBaseType_t    )SENSOR_TASK_PRIO,
-                (TaskHandle_t*  )&SensorTask_Handler);
-    printf("  - Sensor task (Priority: %d, Stack: %d bytes)\r\n", SENSOR_TASK_PRIO, SENSOR_STK_SIZE * 4);
-    
-    /* ���������� */
-    xTaskCreate((TaskFunction_t )alarm_task,
-                (const char*    )"alarm_task",
-                (uint16_t       )ALARM_STK_SIZE,
-                (void*          )NULL,
-                (UBaseType_t    )ALARM_TASK_PRIO,
-                (TaskHandle_t*  )&AlarmTask_Handler);
-    printf("  - Alarm task (Priority: %d, Stack: %d bytes)\r\n", ALARM_TASK_PRIO, ALARM_STK_SIZE * 4);
-    
-    printf("\r\n");
-    printf("========================================\r\n");
-    printf("   System Ready!\r\n");
-    printf("========================================\r\n");
-    printf("You can now ping: %d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
-    printf("========================================\r\n\r\n");
-                
-    vTaskDelete(StartTask_Handler); /* ɾ����ʼ���� */
-    taskEXIT_CRITICAL();            /* �˳��ٽ��� */
-    
+    vTaskDelete(StartTask_Handler);
+    taskEXIT_CRITICAL();
 }
 
 /**
- * @brief       lwIP��������
- * @param       pvParameters : �������(δ�õ�)
- * @retval      ��
+ * @brief       lwIP processing task
  */
 void lwip_demo_task(void *pvParameters)
 {
-    pvParameters = pvParameters;
-    
-    uint8_t t = 0;
-    
     while (1)
     {
-        t ++;
-        
-        if ((t % 40) == 0)
-        {
-            LED0_TOGGLE();    /* ��תһ��LED0 */
-        }
-        
-        vTaskDelay(5);
+        /* Placeholder for potential custom periodic network logic */
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
 
 /**
- * @brief       ϵͳ������
- * @param       pvParameters : �������(δ�õ�)
- * @retval      ��
+ * @brief       LED Heartbeat task
  */
 void led_task(void *pvParameters)
 {
-    pvParameters = pvParameters;
-    
     while (1)
     {
         LED1_TOGGLE();
-        vTaskDelay(1000);
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
-
-

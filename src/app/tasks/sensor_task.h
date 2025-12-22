@@ -27,6 +27,7 @@ typedef struct {
 
 /* 外部变量 */
 extern QueueHandle_t xQueue_Data;
+extern QueueHandle_t xQueue_GUI;
 
 /* 函数声明 */
 void sensor_task(void *pvParameters);
