@@ -44,7 +44,7 @@ void start_task(void *pvParameters);        /* ������ */
  * ����: ������ �������ȼ� ��ջ��С ��������
  */
 #define LWIP_DMEO_TASK_PRIO     11          /* �������ȼ� */
-#define LWIP_DMEO_STK_SIZE      1024        /* �����ջ��С */
+#define LWIP_DMEO_STK_SIZE      768         /* �����ջ��С (优化: 减少任务栈) */
 TaskHandle_t LWIP_Task_Handler;             /* ������ */
 void lwip_demo_task(void *pvParameters);    /* ������ */
 

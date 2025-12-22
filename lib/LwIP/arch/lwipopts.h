@@ -21,10 +21,10 @@ SYS_LIGHTWEIGHT_PROT==1:�����ȷʵ��Ҫ����䱣��
 #define MEM_ALIGNMENT                   4
 
 /* ���ڴ�Ĵ�С�������Ҫ����Ķ��ڴ棬��ô���ø�һ�� */
-#define MEM_SIZE                        (25*1024)
+#define MEM_SIZE                        (20*1024)  /* 优化: 减少LwIP内存堆 */
 
 /* MEMP_NUM_PBUF: �����ڴ�ص�����  */
-#define MEMP_NUM_PBUF                   15
+#define MEMP_NUM_PBUF                   12  /* 优化: 减少pbuf数量 */
 /* MEMP_NUM_UDP_PCB: UDPЭ����ƿ������. */
 #define MEMP_NUM_UDP_PCB                4
 /* MEMP_NUM_TCP_PCB: TCP������. */
@@ -32,14 +32,14 @@ SYS_LIGHTWEIGHT_PROT==1:�����ȷʵ��Ҫ����䱣��
 /* MEMP_NUM_TCP_PCB_LISTEN: ����TCP������. */
 #define MEMP_NUM_TCP_PCB_LISTEN         2
 /* MEMP_NUM_TCP_SEG: ͬʱ�Ŷӵ�TCP��������. */
-#define MEMP_NUM_TCP_SEG                120
+#define MEMP_NUM_TCP_SEG                80  /* 优化: 减少TCP段数量 */
 /* MEMP_NUM_SYS_TIMEOUT: ��ʱģ��������. */
 #define MEMP_NUM_SYS_TIMEOUT            6
 
 
 /* ---------- Pbufѡ�� ---------- */
 /* PBUF_POOL �ڴ����ÿ���ڴ���С */
-#define PBUF_POOL_SIZE                  20
+#define PBUF_POOL_SIZE                  16  /* 优化: 减少pbuf pool大小 */
 /* PBUF_POOL_BUFSIZE: pbuf����ÿ��pbuf�Ĵ�С. */
 #define PBUF_POOL_BUFSIZE               LWIP_MEM_ALIGN_SIZE(TCP_MSS+40+PBUF_LINK_ENCAPSULATION_HLEN+PBUF_LINK_HLEN)
 
@@ -56,12 +56,12 @@ SYS_LIGHTWEIGHT_PROT==1:�����ȷʵ��Ҫ����䱣��
 #define TCP_MSS                         (1500 - 40)   /* TCP_MSS = (Ethernet MTU - IP header size - TCP header size) */
 
 /* TCP�����߻������ռ�(�ֽ�). */
-#define TCP_SND_BUF                     (11*TCP_MSS)
+#define TCP_SND_BUF                     (6*TCP_MSS)  /* 优化: 减少发送缓冲区 */
 
 /*  TCP_SND_QUEUELEN: TCP���ͻ������ռ䡣�����������
     ��Ҫ(2 * TCP_SND_BUF/TCP_MSS)������������ */
 
-#define TCP_SND_QUEUELEN                (8* TCP_SND_BUF/TCP_MSS)
+#define TCP_SND_QUEUELEN                (6* TCP_SND_BUF/TCP_MSS)  /* 优化: 调整队列长度 */
 
 /* TCP���մ��� */
 #define TCP_WND                         (2*TCP_MSS)
@@ -169,15 +169,15 @@ The STM32F4x7 allows computing and verifying the IP, UDP, TCP and ICMP checksums
 */
 
 
-#define DEFAULT_UDP_RECVMBOX_SIZE       10
-#define DEFAULT_TCP_RECVMBOX_SIZE       10
-#define DEFAULT_ACCEPTMBOX_SIZE         10
-#define DEFAULT_THREAD_STACKSIZE        1024
+#define DEFAULT_UDP_RECVMBOX_SIZE       8   /* 优化: 减少邮箱大小 */
+#define DEFAULT_TCP_RECVMBOX_SIZE       8   /* 优化: 减少邮箱大小 */
+#define DEFAULT_ACCEPTMBOX_SIZE         6   /* 优化: 减少邮箱大小 */
+#define DEFAULT_THREAD_STACKSIZE        768 /* 优化: 减少默认线程栈 */
 
 
 #define TCPIP_THREAD_NAME              "lwip_thread"
-#define TCPIP_THREAD_STACKSIZE          2048
-#define TCPIP_MBOX_SIZE                 8
+#define TCPIP_THREAD_STACKSIZE          1536  /* 优化: 减少TCPIP线程栈 */
+#define TCPIP_MBOX_SIZE                 6     /* 优化: 减少邮箱大小 */
 #define TCPIP_THREAD_PRIO               5
 #define LWIP_SO_RCVTIMEO                1
 

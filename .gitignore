@@ -82,5 +82,5 @@ openocd.log
 .idea/
 *.iml
 
-# 参考项目
-Smart_energy_terminals/
+# 参考项目（嵌套的 git 仓库）
+Smart_energy_terminals_V1/
