@@ -23,6 +23,7 @@ add_compile_definitions(
     USE_HAL_DRIVER
     ARM_MATH_CM4
     __FPU_PRESENT=1
+    SYS_SUPPORT_OS=1
 )
 
 # ==============================================================================
@@ -40,7 +41,11 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/src/bsp/lcd
     ${CMAKE_SOURCE_DIR}/src/bsp/led
     ${CMAKE_SOURCE_DIR}/src/bsp/key
+    ${CMAKE_SOURCE_DIR}/src/bsp/spi
+    ${CMAKE_SOURCE_DIR}/src/bsp/w25q128
     ${CMAKE_SOURCE_DIR}/src/bsp/sram
+    ${CMAKE_SOURCE_DIR}/src/app/storage
+    ${CMAKE_SOURCE_DIR}/src/bsp/pvd
     ${CMAKE_SOURCE_DIR}/src/bsp/timer
     ${CMAKE_SOURCE_DIR}/src/bsp/ethernet
     ${CMAKE_SOURCE_DIR}/src/bsp/i2c
@@ -85,11 +90,10 @@ file(GLOB_RECURSE APP_SOURCES
     ${CMAKE_SOURCE_DIR}/src/app/*.c
 )
 
-# BSP层源文件 (排除lcd_ex.c,因为它被lcd.c包含)
+# BSP层源文件
 file(GLOB_RECURSE BSP_SOURCES
     ${CMAKE_SOURCE_DIR}/src/bsp/*/*.c
 )
-list(FILTER BSP_SOURCES EXCLUDE REGEX ".*/lcd_ex\\.c$")
 
 # 系统层源文件
 file(GLOB_RECURSE SYSTEM_SOURCES

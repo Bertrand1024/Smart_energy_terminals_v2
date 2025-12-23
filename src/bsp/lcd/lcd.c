@@ -37,7 +37,7 @@
  * 此文件不应单独包含在其他.c文件中，只能在lcd.c中使用，通过include的方式包含。
  * (注意：此文件不应包含在其他.c文件中，否则会报错!)
  */
-#include "lcd/lcd_ex.c"
+#include "lcd/lcd_ex.inc"
 
 
 SRAM_HandleTypeDef g_sram_handle;   /* SRAM���(���ڿ���LCD) */
@@ -1114,19 +1114,19 @@ void lcd_show_char(uint16_t x, uint16_t y, char chr, uint8_t size, uint8_t mode,
     switch (size)
     {
         case 12:
-            pfont = (uint8_t *)asc2_1206[chr];  /* ����1206���� */
+            pfont = (uint8_t *)asc2_1206[(uint8_t)chr];  /* ����1206���� */
             break;
 
         case 16:
-            pfont = (uint8_t *)asc2_1608[chr];  /* ����1608���� */
+            pfont = (uint8_t *)asc2_1608[(uint8_t)chr];  /* ����1608���� */
             break;
 
         case 24:
-            pfont = (uint8_t *)asc2_2412[chr];  /* ����2412���� */
+            pfont = (uint8_t *)asc2_2412[(uint8_t)chr];  /* ����2412���� */
             break;
 
         case 32:
-            pfont = (uint8_t *)asc2_3216[chr];  /* ����3216���� */
+            pfont = (uint8_t *)asc2_3216[(uint8_t)chr];  /* ����3216���� */
             break;
 
         default:

@@ -17,7 +17,7 @@
 #define RELAY_PIN   GPIO_PIN_0
 
 /* 继电器触发电平 (根据跳线帽HL设置) */
-#define RELAY_ACTIVE_HIGH  0  /* 1=高电平触发, 0=低电平触发 */
+#define RELAY_ACTIVE_HIGH  1  /* 1=高电平触发, 0=低电平触发 */
 
 static relay_state_t current_state = RELAY_OFF;
 

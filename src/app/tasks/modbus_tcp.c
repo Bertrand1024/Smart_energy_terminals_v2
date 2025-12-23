@@ -14,6 +14,7 @@
 #include "lwip/sys.h"
 #include "sensor_task.h" /* Access to g_SensorData */
 #include "relay/relay.h"
+#include "storage/storage.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -41,8 +42,9 @@
 #define MB_TCP_ADU_MAX_SIZE     260
 
 /* Static Modbus Parameters */
-static float protection_current_threshold = 20.0f; /* Default 20A */
-static uint16_t auto_reclose_enabled = 0;          /* Default Disabled */
+/* Global params from storage used instead of static defaults */
+/* static float protection_current_threshold = 20.0f; */
+/* static uint16_t auto_reclose_enabled = 0; */
 
 /**
  * @brief       Send Modbus Exception
@@ -254,7 +256,7 @@ static void modbus_handle_03(struct netconn *conn, uint8_t *req_adu)
     {
         uint16_t reg_addr = start_addr + i;
         uint32_t val32 = 0;
-        float valf = 0.0f;
+        /* float valf = 0.0f; */ /* Unused */
         
         /* Map Sensor Data (Mirror of Input Registers) */
         if (reg_addr < 0x0064)
@@ -307,20 +309,20 @@ static void modbus_handle_03(struct netconn *conn, uint8_t *req_adu)
         }
         else if (reg_addr == 0x0065) /* Protection Curr High */
         {
-            memcpy(&val32, &protection_current_threshold, 4);
+            memcpy(&val32, &g_SysParam.protection_curr, 4);
             p_data[i*2] = (val32 >> 24) & 0xFF;
             p_data[i*2+1] = (val32 >> 16) & 0xFF;
         }
         else if (reg_addr == 0x0066) /* Protection Curr Low */
         {
-            memcpy(&val32, &protection_current_threshold, 4);
+            memcpy(&val32, &g_SysParam.protection_curr, 4);
             p_data[i*2] = (val32 >> 8) & 0xFF;
             p_data[i*2+1] = (val32 & 0xFF);
         }
         else if (reg_addr == 0x0067) /* Auto Reclose */
         {
-            p_data[i*2] = (auto_reclose_enabled >> 8) & 0xFF;
-            p_data[i*2+1] = (auto_reclose_enabled & 0xFF);
+            p_data[i*2] = (g_SysParam.auto_reclose >> 8) & 0xFF;
+            p_data[i*2+1] = (g_SysParam.auto_reclose & 0xFF);
         }
         else
         {
@@ -343,7 +345,7 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
 {
     uint16_t reg_addr = (req_adu[MB_TCP_DATA_START] << 8) | req_adu[MB_TCP_DATA_START + 1];
     uint16_t reg_val  = (req_adu[MB_TCP_DATA_START + 2] << 8) | req_adu[MB_TCP_DATA_START + 3];
-    uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1];
+    /* uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1]; */ /* Unused */
     
     if (reg_addr == 0x0064) /* Relay Control */
     {
@@ -351,11 +353,15 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
         {
             printf("[Modbus] Relay ON\r\n");
             relay_set(RELAY_ON);
+            g_SysParam.relay_state = 1;
+            storage_save_param();
         }
         else if (reg_val == 0)
         {
             printf("[Modbus] Relay OFF\r\n");
             relay_set(RELAY_OFF);
+            g_SysParam.relay_state = 0;
+            storage_save_param();
         }
         else
         {
@@ -365,7 +371,8 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
     }
     else if (reg_addr == 0x0067) /* Auto Reclose */
     {
-        auto_reclose_enabled = reg_val;
+        g_SysParam.auto_reclose = reg_val;
+        storage_save_param();
     }
     else
     {

@@ -21,6 +21,12 @@
 #include "malloc.h"
 #include "i2c/i2c.h"
 #include "relay/relay.h"
+#include "relay/relay.h"
+#include "spi/spi.h"
+#include "w25q128/w25q128.h"
+#include "storage/storage.h"
+#include "pvd/pvd.h"
+#include "sensor_task.h"
 #include "freertos_demo.h"
 
 int main(void)
@@ -49,8 +55,35 @@ int main(void)
     
     i2c_init();
     relay_init();
+    spi1_init();
     
     printf("[OK] Hardware peripherals initialized\r\n");
+    
+    if (W25Q128_Init() == 0)
+    {
+        printf("[OK] W25Q128 Found, ID: 0x%04X\r\n", W25Q128_ReadID());
+        storage_init();
+        
+        /* Apply System Parameters */
+        if (g_SysParam.relay_state) relay_set(RELAY_ON);
+        else relay_set(RELAY_OFF);
+        
+        /* Restore Energy Backup */
+        if (g_SysParam.last_energy > 0.1f)
+        {
+            g_SensorData.energy = g_SysParam.last_energy;
+            printf("[INFO] Energy Restored: %.4f Wh\r\n", g_SensorData.energy);
+        }
+        
+        printf("[INFO] Relay State Restored: %s\r\n", g_SysParam.relay_state ? "ON" : "OFF");
+        
+        /* Initialize PVD for Power Fail Protection */
+        pvd_init();
+    }
+    else
+    {
+        printf("[ERR] W25Q128 Not Found! Storage Disabled.\r\n");
+    }
     printf("[OK] Memory pools & I2C Bus ready\r\n");
     printf("[OK] Relay controller active\r\n");
     printf("---------------------------------------------------------\r\n");

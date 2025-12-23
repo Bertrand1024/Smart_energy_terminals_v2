@@ -10,6 +10,7 @@
 
 #include "sensor_task.h"
 #include "ina226/ina226.h"
+#include "storage/storage.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
@@ -92,6 +93,10 @@ void sensor_task(void *pvParameters)
     /* 初始化时间戳 */
     last_time_ms = xTaskGetTickCount();
     
+    /* 恢复上次保存的电能值 */
+    total_energy_wh = g_SysParam.last_energy;
+    printf("[Sensor] Energy Restored: %.4f Wh\r\n", total_energy_wh);
+    
     /* 任务循环 - 20ms周期 */
     for (;;)
     {
@@ -105,10 +110,17 @@ void sensor_task(void *pvParameters)
             
             /* 计算电能累计 (Wh) */
             uint32_t current_time_ms = xTaskGetTickCount();
+            
+            /* Guard against time rollover or reset to prevent massive energy jumps */
+            if (current_time_ms < last_time_ms)
+            {
+                last_time_ms = current_time_ms; // Reset baseline
+            }
+            
             float delta_time_h = (current_time_ms - last_time_ms) / 3600000.0f;
             total_energy_wh += filtered_power * delta_time_h;
             last_time_ms = current_time_ms;
-            
+             
             /* 更新滤波器索引 */
             filter_index = (filter_index + 1) % FILTER_SIZE;
             
@@ -144,9 +156,23 @@ void sensor_task(void *pvParameters)
             static uint32_t last_print = 0;
             if (current_time_ms - last_print >= 1000)
             {
-                printf("[DATA] %.2fV | %.3fA | %.2fW | %.3fWh\r\n",
+                printf("[DATA] %.2fV | %.3fA | %.2fW | %.4fWh\r\n",
                        filtered_voltage, filtered_current, filtered_power, total_energy_wh);
                 last_print = current_time_ms;
+            }
+            
+            /* 历史数据存储 (每1小时 = 3600000ms) */
+            #define SAVE_INTERVAL_MS 3600000 
+            static uint32_t last_save = 0;
+            if (current_time_ms - last_save >= SAVE_INTERVAL_MS)
+            {
+                /* 1. 写入历史记录 (Sector 1-2) */
+                storage_write_history(total_energy_wh, current_time_ms);
+                
+                /* 2. 更新系统参数 (Sector 0) - 用于上电恢复 */
+                storage_backup_energy(total_energy_wh);
+                
+                last_save = current_time_ms;
             }
         }
         else
