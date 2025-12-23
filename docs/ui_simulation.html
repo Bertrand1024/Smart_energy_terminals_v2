@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GUI 模拟器 - Smart Energy Terminal V2 (竖屏)</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #fff;
+        }
+        h2 { margin: 0 0 15px 0; font-weight: 300; font-size: 18px; }
+        .lcd-frame {
+            background: #111;
+            padding: 12px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+        canvas {
+            display: block;
+            background-color: #FFFFFF;
+            border-radius: 4px;
+        }
+        .info {
+            margin-top: 12px;
+            font-size: 12px;
+            color: #888;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <h2>🔋 Smart Energy Terminal V2 - 竖屏模式 (480x800)</h2>
+    <div class="lcd-frame">
+        <canvas id="lcd" width="480" height="800"></canvas>
+    </div>
+    <div class="info">
+        点击底部导航栏切换页面 | 点击趋势页波形区暂停/运行
+    </div>
+
+    <script>
+        const canvas = document.getElementById('lcd');
+        const ctx = canvas.getContext('2d');
+
+        // ============ 竖屏参数 (480x800) ============
+        const W = 480, H = 800;
+        const NAV_Y = 700, NAV_H = 100;
+        const CONTENT_H = NAV_Y;
+
+        // ============ 颜色 ============
+        const C = {
+            BG: '#FFFFFF',
+            TITLE_BG: '#0066CC',
+            TITLE: '#FFFFFF',
+            LABEL: '#333333',
+            VALUE: '#000080',
+            OK: '#00AA00',
+            ALARM: '#FF3333',
+            BORDER: '#87CEEB',
+            GRID: '#E0E0E0',
+            WAVE: '#0066CC',
+            NAV_BG: '#B0D0E8',
+            NAV_ACTIVE: '#FF3333',
+            NAV_TEXT: '#333333',
+            CARD_BG: '#F8F9FA'
+        };
+
+        // ============ 状态 ============
+        let currentPage = 0;
+        let wavePaused = false;
+        const WAVE_COUNT = 150;
+        let waveBuffer = new Array(WAVE_COUNT).fill(13.5);
+        let waveHead = 0;
+
+        let sensorData = {
+            voltage: 220.50,
+            current: 13.5,
+            power: 2973.75,
+            energy: 123.456
+        };
+
+        // ============ 绘图函数 ============
+        function clear(color = C.BG) {
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        function drawText(text, x, y, size, color, align = 'left') {
+            ctx.fillStyle = color;
+            ctx.font = `${size}px Arial`;
+            ctx.textAlign = align;
+            ctx.textBaseline = 'top';
+            ctx.fillText(text, x, y);
+        }
+
+        function drawLine(x1, y1, x2, y2, color, width = 1) {
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
+
+        function drawRect(x, y, w, h, color) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, w, h);
+        }
+
+        function fillRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x, y, w, h);
+        }
+
+        // ============ 导航栏 ============
+        function drawNavBar() {
+            fillRect(0, NAV_Y, W, NAV_H, C.NAV_BG);
+            
+            const btnW = W / 3;
+            const labels = ['首页', '趋势', '配置'];
+            
+            for (let i = 0; i < 3; i++) {
+                const isActive = currentPage === i;
+                const x = i * btnW + btnW / 2;
+                const y = NAV_Y + NAV_H / 2 - 14;
+                
+                if (isActive) {
+                    fillRect(i * btnW + 8, NAV_Y + 12, btnW - 16, NAV_H - 24, '#FFFFFF');
+                    drawRect(i * btnW + 8, NAV_Y + 12, btnW - 16, NAV_H - 24, C.NAV_ACTIVE);
+                }
+                
+                drawText(labels[i], x, y, 24, isActive ? C.NAV_ACTIVE : C.NAV_TEXT, 'center');
+                
+                if (i < 2) {
+                    drawLine(btnW * (i + 1), NAV_Y + 15, btnW * (i + 1), NAV_Y + NAV_H - 15, '#FFFFFF', 2);
+                }
+            }
+        }
+
+        // ============ 首页 (Dashboard) ============
+        function drawPageDashboard() {
+            fillRect(0, 0, W, 50, C.TITLE_BG);
+            drawText('⚡ Smart Energy Monitor', 15, 12, 22, '#FFFFFF');
+            
+            // 竖屏布局: 两行两列卡片
+            const cardW = 210, cardH = 100, gap = 20;
+            const startX = 20, startY = 70;
+            
+            const cards = [
+                { label: '电压', value: sensorData.voltage.toFixed(2), unit: 'V', row: 0, col: 0 },
+                { label: '电流', value: sensorData.current.toFixed(1), unit: 'mA', row: 0, col: 1 },
+                { label: '功率', value: sensorData.power.toFixed(1), unit: 'mW', row: 1, col: 0 },
+                { label: '电能', value: sensorData.energy.toFixed(3), unit: 'Wh', row: 1, col: 1 }
+            ];
+            
+            cards.forEach(card => {
+                const x = startX + card.col * (cardW + gap);
+                const y = startY + card.row * (cardH + gap);
+                
+                fillRect(x, y, cardW, cardH, C.CARD_BG);
+                drawRect(x, y, cardW, cardH, C.BORDER);
+                
+                drawText(card.label, x + 12, y + 10, 16, C.LABEL);
+                drawText(card.value, x + 12, y + 38, 32, C.VALUE);
+                drawText(card.unit, x + 160, y + 50, 20, C.LABEL);
+            });
+            
+            // 波形预览区 (竖屏特有)
+            const waveY = 310;
+            drawText('电流趋势', 20, waveY, 16, C.LABEL);
+            drawRect(20, waveY + 25, W - 40, 200, C.BORDER);
+            drawWaveformMini(20, waveY + 25, W - 40, 200);
+            
+            // 状态区
+            drawLine(20, 560, W - 20, 560, C.BORDER);
+            drawText('系统状态', 20, 575, 16, C.LABEL);
+            
+            drawText('● 报警: 无', 30, 610, 18, C.OK);
+            drawText('● 继电器: ON', 30, 640, 18, C.OK);
+            drawText('● 网络: 192.168.2.100', 30, 670, 18, C.OK);
+        }
+
+        function drawWaveformMini(gx, gy, gw, gh) {
+            // Grid
+            for (let i = 1; i < 4; i++) {
+                const y = gy + gh * i / 4;
+                drawLine(gx, y, gx + gw, y, C.GRID);
+            }
+            
+            // Curve
+            const xStep = gw / WAVE_COUNT;
+            ctx.beginPath();
+            ctx.strokeStyle = C.WAVE;
+            ctx.lineWidth = 2;
+            
+            for (let i = 0; i < WAVE_COUNT; i++) {
+                const idx = (waveHead + i) % WAVE_COUNT;
+                const val = waveBuffer[idx];
+                const ratio = (val - 12) / 3;
+                const y = gy + gh - 5 - ratio * (gh - 10);
+                const x = gx + 5 + i * xStep;
+                
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+
+        // ============ 趋势页 (Trend) ============
+        function drawPageTrend() {
+            fillRect(0, 0, W, 50, C.TITLE_BG);
+            drawText('📈 电流趋势', 15, 12, 22, '#FFFFFF');
+            
+            // Pause Button
+            const btnColor = wavePaused ? C.OK : C.ALARM;
+            const btnText = wavePaused ? '▶ 运行' : '⏸ 暂停';
+            fillRect(W - 110, 8, 100, 34, btnColor);
+            drawText(btnText, W - 60, 14, 16, '#FFFFFF', 'center');
+            
+            // Graph Area (480px wide, tall graph for portrait)
+            const GX = 50, GY = 70, GW = 400, GH = 500;
+            
+            fillRect(GX, GY, GW, GH, '#FAFAFA');
+            drawRect(GX, GY, GW, GH, C.BORDER);
+            
+            // Y-Axis
+            drawText('15', GX - 28, GY, 12, C.LABEL);
+            drawText('13.5', GX - 35, GY + GH / 2 - 6, 12, C.LABEL);
+            drawText('12', GX - 28, GY + GH - 12, 12, C.LABEL);
+            
+            // X-Axis
+            drawText('-10s', GX + 5, GY + GH + 8, 12, C.LABEL);
+            drawText('now', GX + GW - 30, GY + GH + 8, 12, C.LABEL);
+            
+            // Grid
+            for (let i = 1; i < 4; i++) {
+                const y = GY + GH * i / 4;
+                drawLine(GX, y, GX + GW, y, C.GRID);
+            }
+            for (let i = 1; i < 10; i++) {
+                const x = GX + GW * i / 10;
+                drawLine(x, GY, x, GY + GH, C.GRID);
+            }
+            
+            // Waveform
+            const xStep = (GW - 10) / WAVE_COUNT;
+            ctx.beginPath();
+            ctx.strokeStyle = C.WAVE;
+            ctx.lineWidth = 2;
+            
+            for (let i = 0; i < WAVE_COUNT; i++) {
+                const idx = (waveHead + i) % WAVE_COUNT;
+                const val = waveBuffer[idx];
+                const ratio = (val - 12) / 3;
+                const y = GY + GH - 5 - ratio * (GH - 10);
+                const x = GX + 5 + i * xStep;
+                
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            
+            // Current Value
+            fillRect(GX + GW - 120, GY + 10, 110, 40, 'rgba(255,255,255,0.95)');
+            drawRect(GX + GW - 120, GY + 10, 110, 40, C.WAVE);
+            drawText(sensorData.current.toFixed(2) + ' mA', GX + GW - 65, GY + 18, 16, C.WAVE, 'center');
+            
+            // Statistics below graph
+            drawText('最大: 14.2 mA', 50, GY + GH + 40, 16, C.LABEL);
+            drawText('最小: 12.8 mA', 200, GY + GH + 40, 16, C.LABEL);
+            drawText('平均: 13.5 mA', 350, GY + GH + 40, 16, C.LABEL);
+        }
+
+        // ============ 配置页 (Config) ============
+        function drawPageConfig() {
+            fillRect(0, 0, W, 50, C.TITLE_BG);
+            drawText('⚙ 系统配置', 15, 12, 22, '#FFFFFF');
+            
+            const items = [
+                { label: '采样频率', value: '10 Hz' },
+                { label: '电流报警阈值', value: '20.0 mA' },
+                { label: '屏幕亮度', value: '80%', isSlider: true },
+                { label: '能量累计清零', value: '执行', isButton: true },
+                { label: '网络设置', value: '>' }
+            ];
+            
+            const rowH = 70, startY = 70;
+            
+            items.forEach((item, i) => {
+                const y = startY + i * (rowH + 10);
+                
+                fillRect(20, y, W - 40, rowH, C.CARD_BG);
+                drawRect(20, y, W - 40, rowH, C.BORDER);
+                
+                drawText(item.label, 35, y + 25, 18, C.LABEL);
+                
+                if (item.isSlider) {
+                    fillRect(200, y + 28, 180, 14, '#E0E0E0');
+                    fillRect(200, y + 28, 144, 14, C.TITLE_BG);
+                    drawText('80%', 400, y + 25, 18, C.VALUE);
+                } else if (item.isButton) {
+                    fillRect(340, y + 18, 80, 34, C.ALARM);
+                    drawText('执行', 380, y + 25, 16, '#FFFFFF', 'center');
+                } else {
+                    drawText(item.value, W - 60, y + 25, 18, C.VALUE, 'right');
+                }
+            });
+        }
+
+        // ============ 主渲染 ============
+        function render() {
+            clear();
+            
+            switch (currentPage) {
+                case 0: drawPageDashboard(); break;
+                case 1: drawPageTrend(); break;
+                case 2: drawPageConfig(); break;
+            }
+            
+            drawNavBar();
+        }
+
+        // ============ 模拟数据 ============
+        function updateSimulation() {
+            if (!wavePaused) {
+                const noise = (Math.random() - 0.5) * 0.8;
+                sensorData.current = 13.5 + noise;
+                sensorData.power = sensorData.voltage * sensorData.current;
+                sensorData.energy += sensorData.power / 3600000 * 50;
+                
+                waveBuffer[waveHead] = sensorData.current;
+                waveHead = (waveHead + 1) % WAVE_COUNT;
+            }
+            render();
+        }
+
+        // ============ 触摸 ============
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * (W / rect.width);
+            const y = (e.clientY - rect.top) * (H / rect.height);
+
+            if (y >= NAV_Y) {
+                const btnW = W / 3;
+                if (x < btnW) currentPage = 0;
+                else if (x < btnW * 2) currentPage = 1;
+                else currentPage = 2;
+                render();
+                return;
+            }
+            
+            if (currentPage === 1 && y < 50 && x > W - 110) {
+                wavePaused = !wavePaused;
+                render();
+            }
+        });
+
+        setInterval(updateSimulation, 50);
+        render();
+    </script>
+</body>
+</html>

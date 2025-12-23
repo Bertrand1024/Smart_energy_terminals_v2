@@ -22,7 +22,6 @@ add_compile_definitions(
     STM32F407xx
     USE_HAL_DRIVER
     ARM_MATH_CM4
-    __FPU_PRESENT=1
     SYS_SUPPORT_OS=1
 )
 
@@ -51,6 +50,7 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/src/bsp/i2c
     ${CMAKE_SOURCE_DIR}/src/bsp/ina226
     ${CMAKE_SOURCE_DIR}/src/bsp/relay
+    ${CMAKE_SOURCE_DIR}/src/bsp/touch
     
     # 应用层
     ${CMAKE_SOURCE_DIR}/src/app
