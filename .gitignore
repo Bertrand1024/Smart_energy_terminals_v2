@@ -79,3 +79,11 @@ openocd.log
 
 # 参考资料
 参考资料/
+
+# ============================================
+# Node.js / Web 项目
+# ============================================
+web/node_modules/
+web/package-lock.json
+web/.env
+web/*.log

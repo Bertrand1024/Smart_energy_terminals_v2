@@ -38,6 +38,18 @@ QueueHandle_t xQueue_GUI  = NULL;
 sensor_data_t g_SensorData = {0};
 
 /**
+ * @brief 能量累计清零 (供Modbus调用)
+ */
+void sensor_reset_energy(void)
+{
+    taskENTER_CRITICAL();
+    total_energy_wh = 0.0f;
+    g_SensorData.energy = 0.0f;
+    taskEXIT_CRITICAL();
+    printf("[Sensor] Energy reset to 0\r\n");
+}
+
+/**
  * @brief 滑动平均滤波
  * @param buf 缓冲区
  * @param new_value 新值

@@ -373,6 +373,19 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
     {
         g_SysParam.auto_reclose = reg_val;
         storage_save_param();
+        printf("[Modbus] Auto Reclose: %d\r\n", reg_val);
+    }
+    else if (reg_addr == 0x0068) /* Energy Reset */
+    {
+        if (reg_val == 1)
+        {
+            printf("[Modbus] Energy Reset\r\n");
+            g_SysParam.last_energy = 0.0f;
+            storage_save_param();
+            /* Also reset runtime accumulator */
+            extern void sensor_reset_energy(void);
+            sensor_reset_energy();
+        }
     }
     else
     {
@@ -382,6 +395,74 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
     
     /* Echo Response (Same as Request for FC06) */
     netconn_write(conn, req_adu, 12, NETCONN_COPY);
+}
+
+/**
+ * @brief       Handle Function Code 0x10 (Write Multiple Registers)
+ * @details     Map:
+ *              0x0065-0x0066: Protection Current Threshold (Float)
+ */
+static void modbus_handle_10(struct netconn *conn, uint8_t *req_adu)
+{
+    uint16_t start_addr = (req_adu[MB_TCP_DATA_START] << 8) | req_adu[MB_TCP_DATA_START + 1];
+    uint16_t quantity   = (req_adu[MB_TCP_DATA_START + 2] << 8) | req_adu[MB_TCP_DATA_START + 3];
+    uint8_t byte_count  = req_adu[MB_TCP_DATA_START + 4];
+    
+    /* Validate quantity and byte count */
+    if (quantity < 1 || quantity > 123 || byte_count != quantity * 2)
+    {
+        modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+        return;
+    }
+    
+    /* Handle threshold write (registers 0x65-0x66) */
+    if (start_addr == 0x0065 && quantity == 2)
+    {
+        /* Parse Float32 from 2 registers (Big Endian) */
+        uint32_t val32 = ((uint32_t)req_adu[MB_TCP_DATA_START + 5] << 24) |
+                         ((uint32_t)req_adu[MB_TCP_DATA_START + 6] << 16) |
+                         ((uint32_t)req_adu[MB_TCP_DATA_START + 7] << 8)  |
+                         ((uint32_t)req_adu[MB_TCP_DATA_START + 8]);
+        float threshold;
+        memcpy(&threshold, &val32, 4);
+        
+        /* Validate range */
+        if (threshold >= 0.0f && threshold <= 100.0f)
+        {
+            g_SysParam.protection_curr = threshold;
+            storage_save_param();
+            printf("[Modbus] Threshold set to %.2f mA\r\n", threshold);
+        }
+        else
+        {
+            modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+            return;
+        }
+    }
+    else
+    {
+        modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_ADDR);
+        return;
+    }
+    
+    /* Build Response */
+    uint8_t rsp_adu[12];
+    uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1];
+    
+    rsp_adu[0] = (tid >> 8) & 0xFF;
+    rsp_adu[1] = tid & 0xFF;
+    rsp_adu[2] = 0;
+    rsp_adu[3] = 0;
+    rsp_adu[4] = 0;
+    rsp_adu[5] = 6;
+    rsp_adu[6] = req_adu[MB_TCP_UID];
+    rsp_adu[7] = 0x10;
+    rsp_adu[8] = (start_addr >> 8) & 0xFF;
+    rsp_adu[9] = start_addr & 0xFF;
+    rsp_adu[10] = (quantity >> 8) & 0xFF;
+    rsp_adu[11] = quantity & 0xFF;
+    
+    netconn_write(conn, rsp_adu, 12, NETCONN_COPY);
 }
 
 /**
@@ -409,6 +490,9 @@ static void modbus_process_request(struct netconn *conn, struct netbuf *buf)
             break;
         case MB_FUNC_WRITE_SINGLE:
             modbus_handle_06(conn, req_adu);
+            break;
+        case MB_FUNC_WRITE_MULTIPLE:
+            modbus_handle_10(conn, req_adu);
             break;
         default:
             modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_FUNCTION);
