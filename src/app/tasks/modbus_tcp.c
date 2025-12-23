@@ -1,0 +1,470 @@
+/**
+ ****************************************************************************************************
+ * @file        modbus_tcp.c
+ * @author      Smart Energy Terminal Team
+ * @version     V1.0
+ * @date        2025-12-23
+ * @brief       Modbus TCP Server Task Implementation
+ ****************************************************************************************************
+ */
+
+#include "modbus_tcp.h"
+#include "lwip/opt.h"
+#include "lwip/api.h"
+#include "lwip/sys.h"
+#include "sensor_task.h" /* Access to g_SensorData */
+#include "relay/relay.h"
+#include <string.h>
+#include <stdio.h>
+
+/* Modbus Constants */
+#define MB_TCP_PORT             502
+#define MB_TCP_TID              0
+#define MB_TCP_PID              2
+#define MB_TCP_LEN              4
+#define MB_TCP_UID              6
+#define MB_TCP_FUNC             7
+#define MB_TCP_DATA_START       8
+
+/* Modbus Function Codes */
+#define MB_FUNC_READ_HOLDING    0x03
+#define MB_FUNC_READ_INPUT      0x04
+#define MB_FUNC_WRITE_SINGLE    0x06
+#define MB_FUNC_WRITE_MULTIPLE  0x10
+
+/* Modbus Exception Codes */
+#define MB_EX_ILLEGAL_FUNCTION  0x01
+#define MB_EX_ILLEGAL_DATA_ADDR 0x02
+#define MB_EX_ILLEGAL_DATA_VAL  0x03
+
+/* Max ADU Size */
+#define MB_TCP_ADU_MAX_SIZE     260
+
+/* Static Modbus Parameters */
+static float protection_current_threshold = 20.0f; /* Default 20A */
+static uint16_t auto_reclose_enabled = 0;          /* Default Disabled */
+
+/**
+ * @brief       Send Modbus Exception
+ */
+static void modbus_send_exception(struct netconn *conn, uint8_t *req_adu, uint8_t exception_code)
+{
+    uint8_t rsp_adu[MB_TCP_ADU_MAX_SIZE];
+    uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1];
+    
+    /* Transaction ID */
+    rsp_adu[0] = (tid >> 8) & 0xFF;
+    rsp_adu[1] = tid & 0xFF;
+    /* Protocol ID */
+    rsp_adu[2] = 0;
+    rsp_adu[3] = 0;
+    /* Length (UID + FUNC + ExCode) = 3 */
+    rsp_adu[4] = 0;
+    rsp_adu[5] = 3;
+    /* Unit ID */
+    rsp_adu[6] = req_adu[MB_TCP_UID];
+    /* Function Code | 0x80 */
+    rsp_adu[7] = req_adu[MB_TCP_FUNC] | 0x80;
+    /* Exception Code */
+    rsp_adu[8] = exception_code;
+    
+    netconn_write(conn, rsp_adu, 9, NETCONN_COPY);
+}
+
+/**
+ * @brief       Handle Function Code 0x04 (Read Input Registers)
+ * @details     Map:
+ *              0x0000: Voltage (Float)
+ *              0x0002: Current (Float)
+ *              0x0004: Power (Float)
+ *              0x0006: Energy (Float)
+ *              0x0008: Reserved (Float)
+ *              0x000A: Timestamp (UINT32)
+ */
+static void modbus_handle_04(struct netconn *conn, uint8_t *req_adu)
+{
+    uint16_t start_addr = (req_adu[MB_TCP_DATA_START] << 8) | req_adu[MB_TCP_DATA_START + 1];
+    uint16_t quantity   = (req_adu[MB_TCP_DATA_START + 2] << 8) | req_adu[MB_TCP_DATA_START + 3];
+    
+    /* Validate quantity */
+    if (quantity < 1 || quantity > 125)
+    {
+        modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+        return;
+    }
+    
+    /* Validate address range (Max address 0x000B, count=12 registers) */
+    if (start_addr + quantity > 12)
+    {
+        modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_ADDR);
+        return;
+    }
+    
+    sensor_data_t local_data;
+    /* Copysafe read from global data */
+    taskENTER_CRITICAL();
+    local_data = g_SensorData;
+    taskEXIT_CRITICAL();
+    
+    /* Prepare Response */
+    uint8_t rsp_adu[MB_TCP_ADU_MAX_SIZE];
+    uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1];
+    
+    /* MBAP Header */
+    rsp_adu[0] = (tid >> 8) & 0xFF;
+    rsp_adu[1] = tid & 0xFF;
+    rsp_adu[2] = 0;
+    rsp_adu[3] = 0;
+    uint16_t len = 3 + (quantity * 2); /* UID + FUNC + ByteCount + Data */
+    rsp_adu[4] = (len >> 8) & 0xFF;
+    rsp_adu[5] = len & 0xFF;
+    
+    /* PDU */
+    rsp_adu[6] = req_adu[MB_TCP_UID];
+    rsp_adu[7] = 0x04;
+    rsp_adu[8] = quantity * 2;
+    
+    uint8_t *p_data = &rsp_adu[9];
+    
+    for (int i = 0; i < quantity; i++)
+    {
+        uint16_t reg_addr = start_addr + i;
+        uint32_t val32 = 0;
+        float valf = 0.0f;
+        
+        /* Map Registers */
+        switch (reg_addr)
+        {
+            case 0: valf = local_data.voltage; goto FLOAT_CONVERT;
+            case 1: valf = local_data.voltage; goto FLOAT_CONVERT_LOW;
+            case 2: valf = local_data.current; goto FLOAT_CONVERT;
+            case 3: valf = local_data.current; goto FLOAT_CONVERT_LOW;
+            case 4: valf = local_data.power;   goto FLOAT_CONVERT;
+            case 5: valf = local_data.power;   goto FLOAT_CONVERT_LOW;
+            case 6: valf = local_data.energy;  goto FLOAT_CONVERT;
+            case 7: valf = local_data.energy;  goto FLOAT_CONVERT_LOW;
+            case 10: /* Timestamp High */
+                val32 = local_data.timestamp;
+                p_data[i*2]     = (val32 >> 24) & 0xFF;
+                p_data[i*2 + 1] = (val32 >> 16) & 0xFF;
+                break;
+            case 11: /* Timestamp Low */
+                val32 = local_data.timestamp;
+                p_data[i*2]     = (val32 >> 8) & 0xFF;
+                p_data[i*2 + 1] = (val32 >> 0) & 0xFF;
+                break;
+            default:
+                p_data[i*2] = 0;
+                p_data[i*2+1] = 0;
+                break;
+        FLOAT_CONVERT:
+            memcpy(&val32, &valf, sizeof(float)); /* IEEE-754 copy */
+            /* High Word (Big Endian) */
+            p_data[i*2]     = (val32 >> 24) & 0xFF;
+            p_data[i*2 + 1] = (val32 >> 16) & 0xFF;
+            break;
+        FLOAT_CONVERT_LOW:
+             /* Low Word (Big Endian) */
+             /* We need to re-read the float to get the raw bits again for the second 'case' if sequential access is not guaranteed, 
+                but iterating i guarantees we hit case 0 then case 1. 
+                Wait, this switch logic is slightly flawed for 32-bit splitting in a loop.
+                Correct approach: Process registers.
+              */
+             /* Re-implementing simplified logic below inside loop */
+             break;
+        }
+        
+        /* Better Switch Logic for 32-bit split */
+        if (reg_addr == 0) {
+            memcpy(&val32, &local_data.voltage, 4);
+            p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+        } else if (reg_addr == 1) {
+             memcpy(&val32, &local_data.voltage, 4);
+             p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+        } else if (reg_addr == 2) {
+            memcpy(&val32, &local_data.current, 4);
+            p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+        } else if (reg_addr == 3) {
+             memcpy(&val32, &local_data.current, 4);
+             p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+        } else if (reg_addr == 4) {
+            memcpy(&val32, &local_data.power, 4);
+            p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+        } else if (reg_addr == 5) {
+             memcpy(&val32, &local_data.power, 4);
+             p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+        } else if (reg_addr == 6) {
+            memcpy(&val32, &local_data.energy, 4);
+            p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+        } else if (reg_addr == 7) {
+             memcpy(&val32, &local_data.energy, 4);
+             p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+        } else if (reg_addr == 10) {
+            val32 = local_data.timestamp;
+            p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+        } else if (reg_addr == 11) {
+             val32 = local_data.timestamp;
+             p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+        }
+    }
+    
+    netconn_write(conn, rsp_adu, 9 + quantity * 2, NETCONN_COPY);
+}
+
+/**
+ * @brief       Handle Function Code 0x03 (Read Holding Registers)
+ * @details     Map:
+ *              0x0064 (40101): Relay Control (0/1)
+ *              0x0065 (40102): Protection Curr (Float)
+ *              0x0067 (40104): Auto Reclose (0/1)
+ */
+static void modbus_handle_03(struct netconn *conn, uint8_t *req_adu)
+{
+    uint16_t start_addr = (req_adu[MB_TCP_DATA_START] << 8) | req_adu[MB_TCP_DATA_START + 1];
+    uint16_t quantity   = (req_adu[MB_TCP_DATA_START + 2] << 8) | req_adu[MB_TCP_DATA_START + 3];
+    
+    /* Validate quantity */
+    if (quantity < 1 || quantity > 125)
+    {
+        modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+        return;
+    }
+    
+    /* Prepare Response */
+    uint8_t rsp_adu[MB_TCP_ADU_MAX_SIZE];
+    uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1];
+    
+    /* MBAP Header */
+    rsp_adu[0] = (tid >> 8) & 0xFF;
+    rsp_adu[1] = tid & 0xFF;
+    rsp_adu[2] = 0;
+    rsp_adu[3] = 0;
+    uint16_t len = 3 + (quantity * 2); /* UID + FUNC + ByteCount + Data */
+    rsp_adu[4] = (len >> 8) & 0xFF;
+    rsp_adu[5] = len & 0xFF;
+    
+    /* PDU */
+    rsp_adu[6] = req_adu[MB_TCP_UID];
+    rsp_adu[7] = 0x03;
+    rsp_adu[8] = quantity * 2;
+    
+    uint8_t *p_data = &rsp_adu[9];
+    
+    for (int i = 0; i < quantity; i++)
+    {
+        uint16_t reg_addr = start_addr + i;
+        uint32_t val32 = 0;
+        float valf = 0.0f;
+        
+        /* Map Sensor Data (Mirror of Input Registers) */
+        if (reg_addr < 0x0064)
+        {
+             sensor_data_t local_data;
+             taskENTER_CRITICAL();
+             local_data = g_SensorData;
+             taskEXIT_CRITICAL();
+             
+             if (reg_addr == 0) {
+                 memcpy(&val32, &local_data.voltage, 4);
+                 p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+             } else if (reg_addr == 1) {
+                  memcpy(&val32, &local_data.voltage, 4);
+                  p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+             } else if (reg_addr == 2) {
+                 memcpy(&val32, &local_data.current, 4);
+                 p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+             } else if (reg_addr == 3) {
+                  memcpy(&val32, &local_data.current, 4);
+                  p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+             } else if (reg_addr == 4) {
+                 memcpy(&val32, &local_data.power, 4);
+                 p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+             } else if (reg_addr == 5) {
+                  memcpy(&val32, &local_data.power, 4);
+                  p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+             } else if (reg_addr == 6) {
+                 memcpy(&val32, &local_data.energy, 4);
+                 p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+             } else if (reg_addr == 7) {
+                  memcpy(&val32, &local_data.energy, 4);
+                  p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+             } else if (reg_addr == 10) {
+                 val32 = local_data.timestamp;
+                 p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
+             } else if (reg_addr == 11) {
+                  val32 = local_data.timestamp;
+                  p_data[i*2] = (val32 >> 8) & 0xFF; p_data[i*2+1] = (val32 & 0xFF);
+             } else {
+                 p_data[i*2] = 0; p_data[i*2+1] = 0;
+             }
+             continue;
+        }
+
+        if (reg_addr == 0x0064) /* Relay State */
+        {
+            p_data[i*2] = 0;
+            p_data[i*2+1] = relay_get();
+        }
+        else if (reg_addr == 0x0065) /* Protection Curr High */
+        {
+            memcpy(&val32, &protection_current_threshold, 4);
+            p_data[i*2] = (val32 >> 24) & 0xFF;
+            p_data[i*2+1] = (val32 >> 16) & 0xFF;
+        }
+        else if (reg_addr == 0x0066) /* Protection Curr Low */
+        {
+            memcpy(&val32, &protection_current_threshold, 4);
+            p_data[i*2] = (val32 >> 8) & 0xFF;
+            p_data[i*2+1] = (val32 & 0xFF);
+        }
+        else if (reg_addr == 0x0067) /* Auto Reclose */
+        {
+            p_data[i*2] = (auto_reclose_enabled >> 8) & 0xFF;
+            p_data[i*2+1] = (auto_reclose_enabled & 0xFF);
+        }
+        else
+        {
+            /* Check if within range but not explicitly defined - return 0 */
+             p_data[i*2] = 0;
+             p_data[i*2+1] = 0;
+        }
+    }
+    
+    netconn_write(conn, rsp_adu, 9 + quantity * 2, NETCONN_COPY);
+}
+
+/**
+ * @brief       Handle Function Code 0x06 (Write Single Register)
+ * @details     Map:
+ *              0x0064 (40101): Relay Control (0/1)
+ *              0x0065 (40102): Protection Curr (Float items require 0x10 usually)
+ */
+static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
+{
+    uint16_t reg_addr = (req_adu[MB_TCP_DATA_START] << 8) | req_adu[MB_TCP_DATA_START + 1];
+    uint16_t reg_val  = (req_adu[MB_TCP_DATA_START + 2] << 8) | req_adu[MB_TCP_DATA_START + 3];
+    uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1];
+    
+    if (reg_addr == 0x0064) /* Relay Control */
+    {
+        if (reg_val == 1)
+        {
+            printf("[Modbus] Relay ON\r\n");
+            relay_set(RELAY_ON);
+        }
+        else if (reg_val == 0)
+        {
+            printf("[Modbus] Relay OFF\r\n");
+            relay_set(RELAY_OFF);
+        }
+        else
+        {
+             modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+             return;
+        }
+    }
+    else if (reg_addr == 0x0067) /* Auto Reclose */
+    {
+        auto_reclose_enabled = reg_val;
+    }
+    else
+    {
+         modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_ADDR);
+         return;
+    }
+    
+    /* Echo Response (Same as Request for FC06) */
+    netconn_write(conn, req_adu, 12, NETCONN_COPY);
+}
+
+/**
+ * @brief       Process Modbus Request
+ */
+static void modbus_process_request(struct netconn *conn, struct netbuf *buf)
+{
+    void *data;
+    u16_t len;
+    
+    netbuf_data(buf, &data, &len);
+    
+    if (len < 7) return; /* Too short */
+    
+    uint8_t *req_adu = (uint8_t *)data;
+    uint8_t func_code = req_adu[MB_TCP_FUNC];
+    
+    switch (func_code)
+    {
+        case MB_FUNC_READ_HOLDING:
+            modbus_handle_03(conn, req_adu);
+            break;
+        case MB_FUNC_READ_INPUT:
+            modbus_handle_04(conn, req_adu);
+            break;
+        case MB_FUNC_WRITE_SINGLE:
+            modbus_handle_06(conn, req_adu);
+            break;
+        default:
+            modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_FUNCTION);
+            break;
+    }
+}
+
+/**
+ * @brief       Modbus TCP Task
+ */
+void modbus_task(void *pvParameters)
+{
+    struct netconn *conn, *newconn;
+    err_t err;
+    
+    printf("[Modbus] Task started. Listening on TCP 502...\r\n");
+    
+    /* Create new TCP connection handle */
+    conn = netconn_new(NETCONN_TCP);
+    if (conn != NULL)
+    {
+        /* Bind to port 502 */
+        err = netconn_bind(conn, IP_ADDR_ANY, MB_TCP_PORT);
+        if (err == ERR_OK)
+        {
+            /* Put the connection into LISTEN state */
+            netconn_listen(conn);
+            
+            /* Loop forever handling connections */
+            for (;;)
+            {
+                /* Accept new connection */
+                err = netconn_accept(conn, &newconn);
+                if (err == ERR_OK)
+                {
+                    printf("[Modbus] Client connected\r\n");
+                    
+                    /* Process internal connection loop */
+                    struct netbuf *buf;
+                    while ((err = netconn_recv(newconn, &buf)) == ERR_OK)
+                    {
+                        modbus_process_request(newconn, buf);
+                        netbuf_delete(buf);
+                    }
+                    
+                    /* Close and delete connection */
+                    netconn_close(newconn);
+                    netconn_delete(newconn);
+                    printf("[Modbus] Client disconnected\r\n");
+                }
+            }
+        }
+        else
+        {
+            printf("[Modbus] Bind failed! err=%d\r\n", err);
+            netconn_delete(conn);
+        }
+    }
+    else
+    {
+        printf("[Modbus] Create conn failed!\r\n");
+    }
+    
+    /* Should not reach here */
+    vTaskDelete(NULL);
+}

@@ -20,6 +20,7 @@
 #include "sensor_task.h"
 #include "alarm_task.h"
 #include "gui_task.h"
+#include "modbus_tcp.h"
 #include <stdio.h>
 
 /* Task Priorities */
@@ -45,6 +46,7 @@ TaskHandle_t LEDTask_Handler;
 TaskHandle_t SensorTask_Handler;
 TaskHandle_t AlarmTask_Handler;
 TaskHandle_t GUITask_Handler;
+TaskHandle_t ModbusTask_Handler;
 
 /* Task Prototypes */
 void start_task(void *pvParameters);
@@ -103,8 +105,9 @@ void start_task(void *pvParameters)
     xTaskCreate(sensor_task,    "sensor_task", SENSOR_STK_SIZE,    NULL, SENSOR_TASK_PRIO,    &SensorTask_Handler);
     xTaskCreate(alarm_task,     "alarm_task",  ALARM_STK_SIZE,     NULL, ALARM_TASK_PRIO,     &AlarmTask_Handler);
     xTaskCreate(gui_task,       "gui_task",    GUI_STK_SIZE,       NULL, GUI_TASK_PRIO,       &GUITask_Handler);
+    xTaskCreate(modbus_task,    "modbus",      MODBUS_STK_SIZE,    NULL, MODBUS_TASK_PRIO,    &ModbusTask_Handler);
 
-    printf("Tasks created: lwIP, LED, Sensor, Alarm, GUI (V1 Style)\r\n");
+    printf("Tasks created: lwIP, LED, Sensor, Alarm, GUI, Modbus\r\n");
     printf("System Ready!\r\n");
     
     vTaskDelete(StartTask_Handler);

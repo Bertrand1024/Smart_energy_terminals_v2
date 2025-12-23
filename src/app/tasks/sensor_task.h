@@ -28,6 +28,7 @@ typedef struct {
 /* 外部变量 */
 extern QueueHandle_t xQueue_Data;
 extern QueueHandle_t xQueue_GUI;
+extern sensor_data_t g_SensorData; /* Global Sensor Data for Modbus */
 
 /* 函数声明 */
 void sensor_task(void *pvParameters);

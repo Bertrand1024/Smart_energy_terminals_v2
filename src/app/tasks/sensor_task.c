@@ -33,6 +33,9 @@ static uint32_t last_time_ms = 0;
 QueueHandle_t xQueue_Data = NULL;
 QueueHandle_t xQueue_GUI  = NULL;
 
+/* 全局传感器数据 (供Modbus读取) */
+sensor_data_t g_SensorData = {0};
+
 /**
  * @brief 滑动平均滤波
  * @param buf 缓冲区
@@ -115,6 +118,11 @@ void sensor_task(void *pvParameters)
             sensor_data.power = filtered_power;
             sensor_data.energy = total_energy_wh;
             sensor_data.timestamp = current_time_ms;
+            
+            /* 更新全局数据 (临界区保护) */
+            taskENTER_CRITICAL();
+            g_SensorData = sensor_data;
+            taskEXIT_CRITICAL();
             
             /* 发送到报警队列 */
             if (uxQueueSpacesAvailable(xQueue_Data) == 0)

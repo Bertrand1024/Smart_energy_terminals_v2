@@ -52,13 +52,8 @@ desktop.ini
 # 日志文件
 *.log
 
-# Python (如果使用脚本)
-__pycache__/
-*.py[cod]
-*$py.class
-.Python
-venv/
-env/
+# python环境
+.venv/
 
 # IAR 文件
 Debug/
