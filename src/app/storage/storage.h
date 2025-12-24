@@ -24,11 +24,14 @@ typedef struct {
 
 extern sys_param_t g_SysParam;
 
-/* Circular Buffer for Energy History */
+/* Circular Buffer for Sensor History */
 typedef struct {
     uint32_t timestamp; /* SysTick or RTC */
-    float    energy_val;
-} energy_record_t;
+    float    voltage;   /* Voltage (V) */
+    float    current;   /* Current (A) */
+    float    power;     /* Power (W) */
+    float    energy;    /* Cumulative Energy (Wh) */
+} sensor_record_t;
 
 /* APIs */
 void storage_init(void);
@@ -36,7 +39,10 @@ void storage_save_param(void);
 void storage_load_param(void);
 void storage_backup_energy(float energy);
 void storage_emergency_save(float energy);
-void storage_write_history(float energy, uint32_t timestamp);
-uint16_t storage_read_history(energy_record_t *buffer, uint16_t count);
+void storage_write_history(sensor_record_t *record);
+uint16_t storage_read_history(sensor_record_t *buffer, uint16_t count);
+uint16_t storage_get_history_count(void);
+uint16_t storage_get_history_head(void);
+void storage_read_history_at(uint16_t index, sensor_record_t *record);
 
 #endif

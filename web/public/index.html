@@ -4,123 +4,266 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Energy Monitor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
+    <!-- Ionicons for better icons -->
+    <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
+    <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <header class="header">
-            <div class="status-dot" id="connectionStatus"></div>
-            <h1>⚡ Smart Energy Monitor</h1>
-        </header>
-
-        <!-- Navigation -->
-        <nav class="nav-tabs">
-            <button class="nav-btn active" data-page="home">首页</button>
-            <button class="nav-btn" data-page="settings">设置</button>
-        </nav>
-
-        <!-- Home Page -->
-        <div class="page active" id="page-home">
-            <!-- Data Cards -->
-            <div class="card-grid">
-                <div class="card">
-                    <div class="card-label">电压</div>
-                    <div class="card-value">
-                        <span id="voltage">--</span>
-                        <span class="unit">V</span>
-                    </div>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="logo-area">
+                <div class="logo-icon">
+                    <ion-icon name="flash"></ion-icon>
                 </div>
-                <div class="card">
-                    <div class="card-label">电流</div>
-                    <div class="card-value">
-                        <span id="current">--</span>
-                        <span class="unit">mA</span>
-                    </div>
-                </div>
-                <div class="card">
-                    <div class="card-label">功率</div>
-                    <div class="card-value">
-                        <span id="power">--</span>
-                        <span class="unit">mW</span>
-                    </div>
-                </div>
-                <div class="card">
-                    <div class="card-label">电能</div>
-                    <div class="card-value">
-                        <span id="energy">--</span>
-                        <span class="unit">Wh</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Waveform Chart -->
-            <div class="chart-container">
-                <div class="chart-header">
-                    <span class="chart-title">电流波形</span>
-                    <span class="chart-value" id="currentValue">-- mA</span>
-                </div>
-                <div class="chart-wrapper">
-                    <div class="y-axis">
-                        <span>15</span>
-                        <span>13.5</span>
-                        <span>12</span>
-                    </div>
-                    <canvas id="waveChart"></canvas>
-                </div>
-                <div class="x-axis">
-                    <span>-10秒</span>
-                    <span>-5秒</span>
-                    <span>现在</span>
-                </div>
-            </div>
-
-            <!-- Status Panel -->
-            <div class="status-panel">
-                <div class="status-row">
-                    <span class="status-label">报警状态</span>
-                    <span class="status-value" id="alarmStatus">无</span>
-                </div>
-                <div class="status-row">
-                    <span class="status-label">设备 IP</span>
-                    <span class="status-value ok" id="deviceIP">192.168.1.30</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Settings Page -->
-        <div class="page" id="page-settings">
-            <div class="settings-list">
-                <div class="settings-item">
-                    <span class="settings-label">电流报警阈值</span>
-                    <div class="input-group">
-                        <input type="number" id="thresholdInput" value="20.0" step="0.1" min="0" max="100">
-                        <span class="input-unit">mA</span>
-                        <button class="btn btn-small" id="btnSetThreshold">设置</button>
-                    </div>
-                </div>
-                <div class="settings-item">
-                    <span class="settings-label">继电器控制</span>
-                    <div class="relay-control">
-                        <span class="relay-label" id="relayLabel">关闭</span>
-                        <label class="switch">
-                            <input type="checkbox" id="relaySwitch">
-                            <span class="slider-toggle"></span>
-                        </label>
-                    </div>
-                </div>
-                <div class="settings-item">
-                    <span class="settings-label">能量累计清零</span>
-                    <button class="btn btn-danger" id="btnResetEnergy">执行</button>
-                </div>
-                <div class="settings-item">
-                    <span class="settings-label">设备连接</span>
-                    <span class="settings-value" id="connectionText">未连接</span>
+                <div class="logo-text">
+                    <h1>Energy</h1>
+                    <span>Monitor V2</span>
                 </div>
             </div>
             
-            <!-- Toast Notification -->
-            <div class="toast" id="toast">操作成功</div>
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-page="home">
+                    <ion-icon name="grid-outline"></ion-icon>
+                    <span>仪表盘</span>
+                </button>
+                <button class="nav-item" data-page="history">
+                    <ion-icon name="time-outline"></ion-icon>
+                    <span>历史数据</span>
+                </button>
+                <button class="nav-item" data-page="settings">
+                    <ion-icon name="settings-outline"></ion-icon>
+                    <span>系统设置</span>
+                </button>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="connection-status">
+                    <div class="status-indicator" id="connectionIndicator"></div>
+                    <span id="connectionTextSide">未连接</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Header for Mobile/Tablet -->
+            <header class="mobile-header">
+                <button id="menuToggle">
+                    <ion-icon name="menu-outline"></ion-icon>
+                </button>
+                <h2>Smart Energy</h2>
+            </header>
+
+            <!-- Page Content -->
+            <div class="content-wrapper">
+                
+                <!-- Home Page -->
+                <div class="page active" id="page-home">
+                    <div class="page-header">
+                        <h2>实时概览</h2>
+                        <span class="date-display" id="dateDisplay">--:--:--</span>
+                    </div>
+
+                    <!-- Sensor Cards -->
+                    <div class="dashboard-grid">
+                        <div class="sensor-card voltage">
+                            <div class="icon-box">
+                                <ion-icon name="flash-outline"></ion-icon>
+                            </div>
+                            <div class="sensor-info">
+                                <span class="label">电压</span>
+                                <div class="value-group">
+                                    <span class="value" id="voltage">--</span>
+                                    <span class="unit">V</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="sensor-card current">
+                            <div class="icon-box">
+                                <ion-icon name="pulse-outline"></ion-icon>
+                            </div>
+                            <div class="sensor-info">
+                                <span class="label">电流</span>
+                                <div class="value-group">
+                                    <span class="value" id="current">--</span>
+                                    <span class="unit">mA</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="sensor-card power">
+                            <div class="icon-box">
+                                <ion-icon name="speedometer-outline"></ion-icon>
+                            </div>
+                            <div class="sensor-info">
+                                <span class="label">功率</span>
+                                <div class="value-group">
+                                    <span class="value" id="power">--</span>
+                                    <span class="unit">mW</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="sensor-card energy">
+                            <div class="icon-box">
+                                <ion-icon name="battery-charging-outline"></ion-icon>
+                            </div>
+                            <div class="sensor-info">
+                                <span class="label">电能</span>
+                                <div class="value-group">
+                                    <span class="value" id="energy">--</span>
+                                    <span class="unit">Wh</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Section -->
+                    <div class="charts-section">
+                        <div class="chart-card">
+                            <div class="card-header">
+                                <h3>电流波形 monitor</h3>
+                                <span class="live-badge">LIVE</span>
+                            </div>
+                            <div class="chart-body">
+                                <div class="chart-wrapper">
+                                    <canvas id="waveChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="status-card">
+                            <h3>状态监控</h3>
+                            <div class="status-list">
+                                <div class="status-item">
+                                    <span class="label">报警状态</span>
+                                    <span class="value-tag normal" id="alarmStatus">正常</span>
+                                </div>
+                                <div class="status-item">
+                                    <span class="label">继电器</span>
+                                    <span class="value-tag" id="relayStatus">--</span>
+                                </div>
+                                <div class="status-item">
+                                    <span class="label">自动重合闸</span>
+                                    <span class="value-tag" id="autoRecloseStatus">--</span>
+                                </div>
+                                <div class="status-item">
+                                    <span class="label">设备 IP</span>
+                                    <span class="value-tag info" id="deviceIP">192.168.1.30</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- History Page -->
+                <div class="page" id="page-history">
+                    <div class="page-header">
+                        <h2>历史趋势</h2>
+                        <div class="header-actions">
+                            <button class="btn-primary" id="btnRefreshHistory">
+                                <ion-icon name="refresh-outline"></ion-icon>
+                                刷新数据
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Statistics Summary -->
+                    <div class="stats-summary">
+                        <div class="stat-box">
+                            <span class="label">峰值电流</span>
+                            <span class="value" id="peakCurrent">-- mA</span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="label">最小电流</span>
+                            <span class="value" id="minCurrent">-- mA</span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="label">记录总数</span>
+                            <span class="value" id="recordCount">0 条</span>
+                        </div>
+                    </div>
+
+                    <!-- Data Table -->
+                    <div class="table-card">
+                        <div class="table-header">
+                            <div class="col index">#</div>
+                            <div class="col">电压 (V)</div>
+                            <div class="col">电流 (mA)</div>
+                            <div class="col">功率 (mW)</div>
+                            <div class="col">电能 (mWh)</div>
+                        </div>
+                        <div class="table-body" id="recordsBody">
+                            <!-- JS Generated -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Settings Page -->
+                <div class="page" id="page-settings">
+                    <div class="page-header">
+                        <h2>系统设置</h2>
+                    </div>
+
+                    <div class="settings-grid">
+                        <div class="setting-card">
+                            <div class="setting-icon">
+                                <ion-icon name="alert-circle-outline"></ion-icon>
+                            </div>
+                            <div class="setting-content">
+                                <h3>电流报警阈值</h3>
+                                <p>超过此数值触发报警</p>
+                                <div class="control-group">
+                                    <input type="number" id="thresholdInput" value="20.0" step="0.1">
+                                    <span class="unit">mA</span>
+                                    <button class="btn-secondary" id="btnSetThreshold">保存</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="setting-card">
+                            <div class="setting-icon">
+                                <ion-icon name="power-outline"></ion-icon>
+                            </div>
+                            <div class="setting-content">
+                                <h3>继电器控制</h3>
+                                <p>手动控制电路通断</p>
+                                <div class="toggle-switch">
+                                    <input type="checkbox" id="relaySwitch">
+                                    <label for="relaySwitch"></label>
+                                    <span id="relayLabel">关闭</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="setting-card danger">
+                            <div class="setting-icon">
+                                <ion-icon name="trash-outline"></ion-icon>
+                            </div>
+                            <div class="setting-content">
+                                <h3>数据管理</h3>
+                                <p>清除所有历史记录和累计电能</p>
+                                <button class="btn-danger" id="btnResetEnergy">
+                                    清空数据
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+
+        <!-- Toast Notification -->
+        <div class="toast-container" id="toast">
+            <ion-icon name="checkmark-circle"></ion-icon>
+            <span class="toast-message">操作成功</span>
         </div>
     </div>
 

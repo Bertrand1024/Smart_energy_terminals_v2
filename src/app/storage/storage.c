@@ -156,34 +156,29 @@ void storage_emergency_save(float energy)
 
 /**
  * @brief Write History Record (Circular Buffer)
- *        Sector 1..15 are used for history (Total 15 Sectors = 15*4096 = 61440 bytes).
- *        Record Size = 8 bytes.
- *        Capacity = 7680 records.
- *        30 days * 24 hours = 720 records. Plenty of space.
- *        We will use Sector 1 (0x001000) simply for now.
- *        Sector 1 Size = 4096 / 8 = 512 records. (Wait, need more for 720).
- *        Let's use Sector 1 and 2 (0x001000 - 0x002FFF). Total 8192 bytes = 1024 records.
+ *        Using Sector 1-3 for expanded history records.
+ *        Record Size = 20 bytes (sizeof sensor_record_t).
+ *        Sector 1-3 = 12288 bytes = ~614 records. We limit to 100 for simplicity.
  */
 #define HIST_START_ADDR  0x001000
-#define HIST_MAX_RECORDS 720 
-#define HIST_RECORD_SZ   sizeof(energy_record_t)
+#define HIST_MAX_RECORDS 300 
+#define HIST_RECORD_SZ   sizeof(sensor_record_t)
 
 /* Simple static index for demo purposes. Ideally saved in SysParam or searched at startup. */
 /* static uint16_t head_index = 0; */ /* Removed in favor of g_SysParam.history_head */
 
-void storage_write_history(float energy, uint32_t timestamp)
+void storage_write_history(sensor_record_t *record)
 {
-    energy_record_t record;
-    record.timestamp = timestamp;
-    record.energy_val = energy;
+    if (record == NULL) return;
     
     /* Calculate Address */
     uint32_t addr = HIST_START_ADDR + (g_SysParam.history_head * HIST_RECORD_SZ);
     
     /* Write Record */
-    W25Q128_Write((uint8_t*)&record, addr, HIST_RECORD_SZ);
+    W25Q128_Write((uint8_t*)record, addr, HIST_RECORD_SZ);
     
-    printf("[Storage] History Saved @ %d: Time=%u, E=%.4f\r\n", g_SysParam.history_head, timestamp, energy);
+    printf("[Storage] History Saved @ %d: V=%.2f I=%.4f P=%.4f E=%.4f\r\n", 
+           g_SysParam.history_head, record->voltage, record->current, record->power, record->energy);
     
     /* Increment and Wrap */
     g_SysParam.history_head++;
@@ -196,7 +191,7 @@ void storage_write_history(float energy, uint32_t timestamp)
     storage_save_param();
 }
 
-uint16_t storage_read_history(energy_record_t *buffer, uint16_t count)
+uint16_t storage_read_history(sensor_record_t *buffer, uint16_t count)
 {
     /* Read 'count' records starting from 0 (Simplification) */
     /* Ideally read from tail to head. For now, dump physical order */
@@ -205,3 +200,37 @@ uint16_t storage_read_history(energy_record_t *buffer, uint16_t count)
     W25Q128_Read((uint8_t*)buffer, HIST_START_ADDR, count * HIST_RECORD_SZ);
     return count;
 }
+
+/**
+ * @brief Get current history record count
+ * @return Number of valid records (0 to HIST_MAX_RECORDS)
+ */
+uint16_t storage_get_history_count(void)
+{
+    /* Return head index as count (simplified - assumes linear fill) */
+    return g_SysParam.history_head;
+}
+
+/**
+ * @brief Get history write head position
+ * @return Current head index
+ */
+uint16_t storage_get_history_head(void)
+{
+    return g_SysParam.history_head;
+}
+
+/**
+ * @brief Read single history record at specific index
+ * @param index: Record index (0 to HIST_MAX_RECORDS-1)
+ * @param record: Output buffer
+ */
+void storage_read_history_at(uint16_t index, sensor_record_t *record)
+{
+    if (index >= HIST_MAX_RECORDS || record == NULL) return;
+    
+    uint32_t addr = HIST_START_ADDR + (index * HIST_RECORD_SZ);
+    W25Q128_Read((uint8_t*)record, addr, HIST_RECORD_SZ);
+}
+
+

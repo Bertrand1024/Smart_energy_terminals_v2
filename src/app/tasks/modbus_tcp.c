@@ -46,6 +46,9 @@
 /* static float protection_current_threshold = 20.0f; */
 /* static uint16_t auto_reclose_enabled = 0; */
 
+/* History read index for paging */
+static uint16_t g_history_read_index = 0;
+
 /**
  * @brief       Send Modbus Exception
  */
@@ -324,6 +327,89 @@ static void modbus_handle_03(struct netconn *conn, uint8_t *req_adu)
             p_data[i*2] = (g_SysParam.auto_reclose >> 8) & 0xFF;
             p_data[i*2+1] = (g_SysParam.auto_reclose & 0xFF);
         }
+        /* History Registers 0x80-0x8F */
+        else if (reg_addr == 0x0080) /* History Count */
+        {
+            uint16_t count = storage_get_history_count();
+            p_data[i*2] = (count >> 8) & 0xFF;
+            p_data[i*2+1] = count & 0xFF;
+        }
+        else if (reg_addr == 0x0081) /* History Head */
+        {
+            uint16_t head = storage_get_history_head();
+            p_data[i*2] = (head >> 8) & 0xFF;
+            p_data[i*2+1] = head & 0xFF;
+        }
+        else if (reg_addr == 0x0082) /* Read Index (returns current read index) */
+        {
+            p_data[i*2] = (g_history_read_index >> 8) & 0xFF;
+            p_data[i*2+1] = g_history_read_index & 0xFF;
+        }
+        else if (reg_addr >= 0x0083 && reg_addr <= 0x0114) /* History Data (max 10 records = 100 registers) */
+        {
+            /* Each sensor_record_t = 10 registers: timestamp(2) + V(2) + I(2) + P(2) + E(2) */
+            /* Register 0x83-0x8C = record 0, 0x8D-0x96 = record 1, etc */
+            uint16_t record_offset = (reg_addr - 0x0083) / 10;
+            uint16_t reg_in_record = (reg_addr - 0x0083) % 10;
+            uint16_t target_index = (g_history_read_index + record_offset) % 100;
+            
+            sensor_record_t record;
+            storage_read_history_at(target_index, &record);
+            
+            uint32_t val32 = 0;
+            switch (reg_in_record) {
+                case 0: /* timestamp high */
+                    val32 = record.timestamp;
+                    p_data[i*2] = (val32 >> 24) & 0xFF;
+                    p_data[i*2+1] = (val32 >> 16) & 0xFF;
+                    break;
+                case 1: /* timestamp low */
+                    val32 = record.timestamp;
+                    p_data[i*2] = (val32 >> 8) & 0xFF;
+                    p_data[i*2+1] = val32 & 0xFF;
+                    break;
+                case 2: /* voltage high */
+                    memcpy(&val32, &record.voltage, 4);
+                    p_data[i*2] = (val32 >> 24) & 0xFF;
+                    p_data[i*2+1] = (val32 >> 16) & 0xFF;
+                    break;
+                case 3: /* voltage low */
+                    memcpy(&val32, &record.voltage, 4);
+                    p_data[i*2] = (val32 >> 8) & 0xFF;
+                    p_data[i*2+1] = val32 & 0xFF;
+                    break;
+                case 4: /* current high */
+                    memcpy(&val32, &record.current, 4);
+                    p_data[i*2] = (val32 >> 24) & 0xFF;
+                    p_data[i*2+1] = (val32 >> 16) & 0xFF;
+                    break;
+                case 5: /* current low */
+                    memcpy(&val32, &record.current, 4);
+                    p_data[i*2] = (val32 >> 8) & 0xFF;
+                    p_data[i*2+1] = val32 & 0xFF;
+                    break;
+                case 6: /* power high */
+                    memcpy(&val32, &record.power, 4);
+                    p_data[i*2] = (val32 >> 24) & 0xFF;
+                    p_data[i*2+1] = (val32 >> 16) & 0xFF;
+                    break;
+                case 7: /* power low */
+                    memcpy(&val32, &record.power, 4);
+                    p_data[i*2] = (val32 >> 8) & 0xFF;
+                    p_data[i*2+1] = val32 & 0xFF;
+                    break;
+                case 8: /* energy high */
+                    memcpy(&val32, &record.energy, 4);
+                    p_data[i*2] = (val32 >> 24) & 0xFF;
+                    p_data[i*2+1] = (val32 >> 16) & 0xFF;
+                    break;
+                case 9: /* energy low */
+                    memcpy(&val32, &record.energy, 4);
+                    p_data[i*2] = (val32 >> 8) & 0xFF;
+                    p_data[i*2+1] = val32 & 0xFF;
+                    break;
+            }
+        }
         else
         {
             /* Check if within range but not explicitly defined - return 0 */
@@ -379,12 +465,33 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
     {
         if (reg_val == 1)
         {
-            printf("[Modbus] Energy Reset\r\n");
+            printf("[Modbus] Energy Reset + History Clear\r\n");
             g_SysParam.last_energy = 0.0f;
+            g_SysParam.history_head = 0;  /* Reset history index */
             storage_save_param();
+            
             /* Also reset runtime accumulator */
             extern void sensor_reset_energy(void);
             sensor_reset_energy();
+            
+            /* Erase history Flash sectors (async-safe since we're in task context) */
+            extern void W25Q128_EraseSector(uint32_t sector);
+            W25Q128_EraseSector(0x001000 / 4096);  /* Sector 1 */
+            W25Q128_EraseSector(0x002000 / 4096);  /* Sector 2 */
+            printf("[Modbus] History Sectors Erased\r\n");
+        }
+    }
+    else if (reg_addr == 0x0082) /* Set History Read Index */
+    {
+        if (reg_val < 720)
+        {
+            g_history_read_index = reg_val;
+            printf("[Modbus] History Read Index: %d\r\n", reg_val);
+        }
+        else
+        {
+            modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+            return;
         }
     }
     else

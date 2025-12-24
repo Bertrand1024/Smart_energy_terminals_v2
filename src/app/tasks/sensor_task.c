@@ -173,13 +173,19 @@ void sensor_task(void *pvParameters)
                 last_print = current_time_ms;
             }
             
-            /* 历史数据存储 (每1小时 = 3600000ms) */
-            #define SAVE_INTERVAL_MS 3600000 
+            /* 历史数据存储 (每10秒，用于测试) */
+            #define SAVE_INTERVAL_MS 10000 
             static uint32_t last_save = 0;
             if (current_time_ms - last_save >= SAVE_INTERVAL_MS)
             {
-                /* 1. 写入历史记录 (Sector 1-2) */
-                storage_write_history(total_energy_wh, current_time_ms);
+                /* 1. 写入历史记录 (Sector 1-3) */
+                sensor_record_t record;
+                record.timestamp = current_time_ms;
+                record.voltage = filtered_voltage;
+                record.current = filtered_current;
+                record.power = filtered_power;
+                record.energy = total_energy_wh;
+                storage_write_history(&record);
                 
                 /* 2. 更新系统参数 (Sector 0) - 用于上电恢复 */
                 storage_backup_energy(total_energy_wh);
