@@ -8,14 +8,7 @@
 
 #include <stdint.h>
 #include "boot_config.h"
-
-/* OTA Command Register Values */
-#define OTA_CMD_IDLE        0
-#define OTA_CMD_ERASE       1
-#define OTA_CMD_WRITE       2
-#define OTA_CMD_VERIFY      3
-#define OTA_CMD_REBOOT      4
-#define OTA_CMD_GET_STATUS  5
+#include "system_config.h"  /* For OTA_CMD_xxx definitions */
 
 /* OTA Status Values */
 #define OTA_STATUS_IDLE     0

@@ -11,18 +11,20 @@
 #include "alarm_task.h"
 #include "relay/relay.h"
 #include "sensor_task.h"
+#include "system_config.h"  /* For default threshold definitions */
+#include "storage/storage.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
 #include <stdio.h>
 #include <string.h>
 
-/* 默认报警阈值 */
+/* Default alarm thresholds (can be overridden by Modbus/config) */
 static alarm_threshold_t alarm_threshold = {
-    .voltage_max = 4.0f,   /* 过压：4.0V */
-    .voltage_min = 3.0f,   /* 欠压：3.0V */
-    .current_min = 0.013f, /* 欠流阈值：13mA（用于继电器控制） */
-    .power_max = 2.0f,     /* 过功率：2W */
+    .voltage_max = ALARM_DEF_VOLTAGE_MAX,
+    .voltage_min = ALARM_DEF_VOLTAGE_MIN,
+    .current_min = ALARM_DEF_CURRENT_MIN,
+    .power_max = ALARM_DEF_POWER_MAX,
 };
 
 /* 报警动作配置 */

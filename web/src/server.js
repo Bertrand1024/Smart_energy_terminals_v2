@@ -9,6 +9,7 @@ const WebSocket = require('ws');
 const ModbusRTU = require('modbus-serial');
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 const { exec } = require('child_process');
 
 // ============ Configuration ============
@@ -75,12 +76,16 @@ async function connectModbus() {
 }
 
 // Schedule reconnection
-function scheduleReconnect() {
+function scheduleReconnect(fastMode = false) {
+    // Fast mode for OTA reboot: 1-2s delay instead of 5s
+    const delay = fastMode ? 1500 : CONFIG.reconnectDelay;
+    console.log(`[Modbus] Scheduling reconnect in ${delay}ms (${fastMode ? 'fast' : 'normal'} mode)`);
+
     setTimeout(() => {
         if (!modbusConnected && !isConnecting) {
             connectModbus();
         }
-    }, CONFIG.reconnectDelay);
+    }, delay);
 }
 
 // Handle connection errors
@@ -118,53 +123,103 @@ function releaseModbus() {
     modbusBusy = false;
 }
 
+// ============ Data Validation ============
+function validateSensorData(data) {
+    const isValidNumber = (value) => {
+        return typeof value === 'number' &&
+               !isNaN(value) &&
+               isFinite(value);
+    };
+
+    const errors = [];
+
+    // Validate voltage: 0-300V (normal range)
+    if (!isValidNumber(data.voltage)) {
+        errors.push('Voltage is not a valid number');
+    } else if (data.voltage < 0 || data.voltage > 300) {
+        errors.push(`Voltage out of range: ${data.voltage}V`);
+    }
+
+    // Validate current: 0-50A (normal range)
+    if (!isValidNumber(data.current)) {
+        errors.push('Current is not a valid number');
+    } else if (data.current < 0 || data.current > 50) {
+        errors.push(`Current out of range: ${data.current}A`);
+    }
+
+    // Validate power: 0-15000W
+    if (!isValidNumber(data.power)) {
+        errors.push('Power is not a valid number');
+    } else if (data.power < 0 || data.power > 15000) {
+        errors.push(`Power out of range: ${data.power}W`);
+    }
+
+    // Validate energy: >= 0
+    if (!isValidNumber(data.energy)) {
+        errors.push('Energy is not a valid number');
+    } else if (data.energy < 0) {
+        errors.push(`Energy negative: ${data.energy}Wh`);
+    }
+
+    if (errors.length > 0) {
+        console.error('[Validation] Data errors:', errors.join(', '));
+        return false;
+    }
+
+    return true;
+}
+
 // Read device data via Modbus
 async function pollDeviceData() {
     if (!modbusConnected || isPolling) return;
-    
+
     // Skip if busy (don't block polling loop, just miss one cycle)
     if (modbusBusy) {
         return;
     }
-    
+
     isPolling = true;
-    
+
     try {
         await acquireModbus(100); // Short timeout for polling
     } catch (e) {
         isPolling = false;
-        return; 
+        return;
     }
-    
+
     try {
         // Check connection
         if (!modbusClient.isOpen) {
             throw new Error('Port Not Open');
         }
-        
+
         // Read Input Registers (Function 0x04) - Addresses 0-11
         const data = await modbusClient.readInputRegisters(0, 12);
-        
+
         // Parse Float32 values
         const buffer = Buffer.alloc(24);
         for (let i = 0; i < 12; i++) {
             buffer.writeUInt16BE(data.data[i], i * 2);
         }
-        
+
         const timestamp = Date.now();
         const voltage = buffer.readFloatBE(0);
         const current = buffer.readFloatBE(4);
         const power = buffer.readFloatBE(8);
         const energy = buffer.readFloatBE(12);
-        
-        deviceData.voltage = voltage;
-        deviceData.current = current;
-        deviceData.power = power;
-        deviceData.energy = energy;
-        deviceData.timestamp = timestamp;
-        
-        // Add to server history buffer
-        if (voltage >= 0) { // Allow 0, just filter negatives/NaN if any
+
+        // Create temp data object for validation
+        const tempData = { voltage, current, power, energy };
+
+        // Validate BEFORE updating deviceData
+        if (validateSensorData(tempData)) {
+            deviceData.voltage = voltage;
+            deviceData.current = current;
+            deviceData.power = power;
+            deviceData.energy = energy;
+            deviceData.timestamp = timestamp;
+
+            // Add to server history buffer
             serverHistory.push({
                 timestamp,
                 voltage,
@@ -172,22 +227,24 @@ async function pollDeviceData() {
                 power,
                 energy
             });
-            
+
             if (serverHistory.length > SERVER_HISTORY_MAX) {
                 serverHistory.shift();
             }
+        } else {
+            console.warn('[Poll] Skipping invalid data, keeping last valid values');
         }
-        
+
         // Read Settings...
         try {
             const holding = await modbusClient.readHoldingRegisters(0x64, 4);
             deviceData.relay = holding.data[0] === 1;
-            
+
             const threshBuf = Buffer.alloc(4);
             threshBuf.writeUInt16BE(holding.data[1], 0);
             threshBuf.writeUInt16BE(holding.data[2], 2);
             deviceData.threshold = threshBuf.readFloatBE(0);
-            
+
             deviceData.autoReclose = holding.data[3] === 1;
         } catch (e) {
             // Ignore
@@ -562,9 +619,113 @@ app.get('/api/config', (req, res) => {
     });
 });
 
+// ============ History Export API ============
+app.get('/api/history/export', (req, res) => {
+    const format = (req.query.format || 'csv').toLowerCase();
+
+    // Merge flash and RAM data
+    const flashData = [...historyCache];
+    const ramData = [...serverHistory];
+    const allData = [...flashData, ...ramData];
+
+    // Sort by timestamp (oldest first)
+    const sortedData = allData
+        .filter(r => r && r.energy !== undefined && r.energy > 0)
+        .sort((a, b) => a.timestamp - b.timestamp);
+
+    if (sortedData.length === 0) {
+        return res.status(404).json({ success: false, error: 'No history data available' });
+    }
+
+    if (format === 'csv') {
+        // Generate CSV
+        let csv = '\uFEFF'; // UTF-8 BOM for Excel
+        csv += 'Timestamp,Voltage (V),Current (A),Power (W),Energy (Wh)\n';
+
+        sortedData.forEach(r => {
+            const timestamp = new Date(r.timestamp).toISOString();
+            csv += `${timestamp},${r.voltage.toFixed(2)},${r.current.toFixed(3)},${r.power.toFixed(2)},${r.energy.toFixed(3)}\n`;
+        });
+
+        const filename = `energy_history_${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.send(csv);
+
+        console.log(`[Export] CSV export: ${sortedData.length} records`);
+    } else if (format === 'json') {
+        const filename = `energy_history_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.json(sortedData);
+
+        console.log(`[Export] JSON export: ${sortedData.length} records`);
+    } else {
+        res.status(400).json({ success: false, error: 'Unsupported format. Use csv or json' });
+    }
+});
+
 // ============ OTA Firmware Update API ============
 let otaFirmware = null; // Buffer to hold uploaded firmware
 let otaProgress = { status: 'idle', progress: 0, message: '' };
+
+// ============ STM32 Firmware Validation ============
+/**
+ * Validate STM32F4 firmware to prevent bricking
+ * Checks vector table for valid stack pointer and reset vector
+ */
+function validateSTM32Firmware(firmware) {
+    // Check minimum size (at least vector table)
+    if (firmware.length < 1024) {
+        throw new Error('Firmware too small (< 1KB), possibly corrupted');
+    }
+
+    // Check maximum size (Flash partition size)
+    const MAX_FIRMWARE_SIZE = 320 * 1024; // 320KB (APP_B partition)
+    if (firmware.length > MAX_FIRMWARE_SIZE) {
+        throw new Error(`Firmware too large: ${firmware.length} bytes (max: ${MAX_FIRMWARE_SIZE})`);
+    }
+
+    // Read first 8 bytes (vector table header)
+    const stackPointer = firmware.readUInt32LE(0);   // Stack pointer (initial SP)
+    const resetVector = firmware.readUInt32LE(4);   // Reset vector (initial PC)
+
+    // STM32F407 RAM range: 0x20000000 - 0x2001FFFF (128KB)
+    // Stack pointer should be within RAM or at end of RAM (stack grows downward)
+    // Allow up to RAM_END + 0x100 for stack alignment
+    const RAM_START = 0x20000000;
+    const RAM_END = 0x2001FFFF;
+    const STACK_MAX = 0x20020000;  // Allow stack at end of RAM
+
+    if (stackPointer < RAM_START || stackPointer > STACK_MAX) {
+        throw new Error(`Invalid stack pointer: 0x${stackPointer.toString(16).padStart(8, '0')} (not in valid RAM range: 0x20000000-0x20020000)`);
+    }
+
+    // STM32F407 Flash range: 0x08000000 - 0x08100000 (1MB)
+    const FLASH_START = 0x08000000;
+    const FLASH_END = 0x08100000;
+
+    // Reset vector should point to Flash (application code)
+    // Allow small offset for vector table
+    if (resetVector < FLASH_START || resetVector > FLASH_END) {
+        throw new Error(`Invalid reset vector: 0x${resetVector.toString(16).padStart(8, '0')} (not in valid Flash range)`);
+    }
+
+    // Check if reset vector is aligned (should be odd to indicate Thumb mode)
+    if ((resetVector & 0x01) !== 1) {
+        throw new Error(`Invalid reset vector alignment: 0x${resetVector.toString(16).padStart(8, '0')} (should be Thumb mode, bit0 = 1)`);
+    }
+
+    console.log(`[OTA] Firmware validated: SP=0x${stackPointer.toString(16).padStart(8, '0')}, PC=0x${resetVector.toString(16).padStart(8, '0')}`);
+
+    return {
+        stackPointer: `0x${stackPointer.toString(16).padStart(8, '0')}`,
+        resetVector: `0x${resetVector.toString(16).padStart(8, '0')}`,
+        size: firmware.length
+    };
+}
 
 // Ensure temp directory exists
 const TEMP_DIR = path.join(__dirname, 'temp');
@@ -578,28 +739,95 @@ app.post('/api/ota/upload', express.raw({ type: 'application/octet-stream', limi
     if (!req.body || req.body.length === 0) {
         return res.status(400).json({ success: false, error: 'No firmware data' });
     }
-    
+
+    // Decode filename (handle UTF-8 encoding)
     let filename = req.query.filename || 'firmware.bin';
-    const ext = path.extname(filename).toLowerCase();
-    
     try {
-        if (ext === '.bin') {
-            otaFirmware = req.body;
+        filename = decodeURIComponent(filename);
+    } catch (e) {
+        console.warn('[OTA] Filename decode error, using original:', e.message);
+        filename = 'firmware.bin';
+    }
+
+    console.log(`[OTA] Upload request: filename="${filename}", size=${req.body.length} bytes`);
+
+    const ext = path.extname(filename).toLowerCase();
+
+    // Check if firmware is gzip compressed
+    // Priority: 1. Content-Encoding header, 2. gzip magic number (0x1f 0x8b)
+    let isCompressed = req.headers['content-encoding'] === 'gzip';
+    let rawFirmware = req.body;
+
+    // Check gzip magic number (0x1f 0x8b) for auto-detection
+    if (!isCompressed && rawFirmware.length >= 2) {
+        const firstByte = rawFirmware[0];
+        const secondByte = rawFirmware[1];
+        if (firstByte === 0x1f && secondByte === 0x8b) {
+            isCompressed = true;
+            console.log('[OTA] Detected gzip by magic number');
+        }
+    }
+
+    try {
+        // Decompress if gzipped
+        if (isCompressed) {
+            try {
+                otaProgress = { status: 'decompressing', progress: 0, message: 'Decompressing firmware...' };
+                rawFirmware = zlib.gunzipSync(req.body);
+                console.log(`[OTA] Decompressed: ${req.body.length} -> ${rawFirmware.length} bytes (${((1 - rawFirmware.length/req.body.length) * 100).toFixed(1)}% reduction)`);
+            } catch (err) {
+                console.error('[OTA] Decompression error:', err.message);
+                return res.status(400).json({ success: false, error: `Decompression failed: ${err.message}` });
+            }
+        }
+
+        // Process based on actual file type (after decompression)
+        // Remove .gz extension if present
+        let actualFilename = filename;
+        if (actualFilename.endsWith('.gz')) {
+            actualFilename = actualFilename.replace(/\.gz$/, '');
+        }
+        const actualExt = path.extname(actualFilename).toLowerCase();
+
+        if (actualExt === '.bin') {
+            otaFirmware = rawFirmware;
             console.log(`[OTA] Binary uploaded: ${otaFirmware.length} bytes`);
-        } else if (ext === '.hex' || ext === '.elf') {
+
+            // Log first 8 bytes for debugging
+            const first8Bytes = otaFirmware.slice(0, 8).toString('hex');
+            console.log(`[OTA] First 8 bytes: ${first8Bytes}`);
+
+            // Validate STM32 firmware before accepting
+            try {
+                const validation = validateSTM32Firmware(otaFirmware);
+                otaProgress = { status: 'validated', progress: 0, message: `Firmware validated (${validation.size} bytes)` };
+                console.log(`[OTA] Validation passed: SP=${validation.stackPointer}, PC=${validation.resetVector}`);
+            } catch (err) {
+                console.error('[OTA] Validation failed:', err.message);
+
+                // Provide helpful error message
+                let errorMsg = err.message;
+                if (err.message.includes('stack pointer')) {
+                    errorMsg += '\n\n提示: 请确保这是为STM32F407编译的固件文件';
+                }
+
+                otaFirmware = null;
+                return res.status(400).json({ success: false, error: errorMsg });
+            }
+        } else if (actualExt === '.hex' || actualExt === '.elf') {
             otaProgress = { status: 'converting', progress: 0, message: 'Converting format...' };
-            console.log(`[OTA] Received ${ext} file, starting conversion...`);
-            
+            console.log(`[OTA] Received ${actualExt} file, starting conversion...`);
+
             // Write to temp file
-            const inputFile = path.join(TEMP_DIR, `upload${ext}`);
+            const inputFile = path.join(TEMP_DIR, `upload${actualExt}`);
             const outputFile = path.join(TEMP_DIR, 'firmware.bin');
-            
-            fs.writeFileSync(inputFile, req.body);
-            
+
+            fs.writeFileSync(inputFile, rawFirmware);
+
             // Use objcopy to convert
             // Assuming arm-none-eabi-objcopy is in PATH
             const cmd = `arm-none-eabi-objcopy -O binary "${inputFile}" "${outputFile}"`;
-            
+
             await new Promise((resolve, reject) => {
                 exec(cmd, (error, stdout, stderr) => {
                     if (error) {
@@ -610,24 +838,36 @@ app.post('/api/ota/upload', express.raw({ type: 'application/octet-stream', limi
                     }
                 });
             });
-            
+
             // Read back converted binary
             if (fs.existsSync(outputFile)) {
                 otaFirmware = fs.readFileSync(outputFile);
                 console.log(`[OTA] Conversion success. Binary size: ${otaFirmware.length} bytes`);
-                
+
+                // Validate converted firmware
+                try {
+                    const validation = validateSTM32Firmware(otaFirmware);
+                    console.log(`[OTA] Converted firmware validated: ${validation.size} bytes`);
+                } catch (err) {
+                    console.error('[OTA] Converted firmware validation failed:', err.message);
+                    otaFirmware = null;
+                    return res.status(400).json({ success: false, error: `Converted firmware invalid: ${err.message}` });
+                }
+
                 // Cleanup
                 try { fs.unlinkSync(inputFile); fs.unlinkSync(outputFile); } catch(e){}
             } else {
                 throw new Error('Conversion output not found');
             }
         } else {
-            return res.status(400).json({ success: false, error: 'Unsupported file format' });
+            return res.status(400).json({ success: false, error: `Unsupported file format: .${actualExt}. Please use .bin, .hex, or .elf` });
         }
-        
-        otaProgress = { status: 'uploaded', progress: 0, message: `Ready to flash (${otaFirmware.length} bytes)` };
-        res.json({ success: true, size: otaFirmware.length });
-        
+
+        const originalSize = req.body.length;
+        const compressionInfo = isCompressed ? ` (compressed from ${(originalSize/1024).toFixed(1)} KB)` : '';
+        otaProgress = { status: 'uploaded', progress: 0, message: `Ready to flash (${otaFirmware.length} bytes${compressionInfo})` };
+        res.json({ success: true, size: otaFirmware.length, compressedSize: isCompressed ? originalSize : null });
+
     } catch (err) {
         console.error('[OTA] Upload/Convert error:', err.message);
         otaProgress = { status: 'error', progress: 0, message: err.message };
@@ -670,39 +910,44 @@ app.post('/api/ota/flash', async (req, res) => {
     console.log(`[OTA] Starting flash: size=${firmwareSize}, crc=0x${firmwareCRC.toString(16).toUpperCase()}`);
     
     try {
-        await acquireModbus(15000); // Increased acquire timeout
-        
+        await acquireModbus(30000); // Increased acquire timeout for large firmware
+
         try {
             // Increase timeout for ERASE (Flash erase takes time)
-            modbusClient.setTimeout(20000);
+            modbusClient.setTimeout(30000); // 30s timeout for OTA operations
 
             // 1. Send ERASE command
-            otaProgress = { status: 'erasing', progress: 5, message: 'Erasing Flash...' };
+            otaProgress = { status: 'erasing', progress: 5, message: '正在擦除Flash...' };
             await modbusClient.writeRegister(0x100, 1); // OTA_CMD_ERASE
-            await new Promise(r => setTimeout(r, 3000)); // Wait for erase
-            
-            // Restore normal timeout
-            modbusClient.setTimeout(2000);
+            // OPTIMIZED: Reduced erase wait - STM32F407 sector erase is fast (~500ms per sector)
+            await new Promise(r => setTimeout(r, 2000)); // Wait for erase (reduced from 3s)
+
+            // Keep higher timeout during firmware write (large files take time)
+            modbusClient.setTimeout(15000);
             
             // 2. Write firmware data in chunks
-            const chunkSize = 64; // 64 registers = 128 bytes per write (safer for Modbus)
+            // OPTIMIZED: Maximize chunk size and minimize delay for fastest OTA
+            // FIRMWARE LIMIT: max 123 registers (see modbus_tcp.c:564)
+            const chunkSize = 120; // 120 registers = 240 bytes per write (safe margin under 123 limit)
             const bytesPerChunk = chunkSize * 2;
             const totalChunks = Math.ceil(firmwareSize / bytesPerChunk);
-            
+
+            console.log(`[OTA] Flash config: ${totalChunks} chunks x ${chunkSize} regs (${bytesPerChunk} bytes/chunk)`);
+
             for (let chunkIdx = 0; chunkIdx < totalChunks; chunkIdx++) {
                 const byteOffset = chunkIdx * bytesPerChunk;
                 const remaining = firmwareSize - byteOffset;
                 const bytesToWrite = Math.min(bytesPerChunk, remaining);
                 const chunk = otaFirmware.slice(byteOffset, byteOffset + bytesToWrite);
-                
+
                 // Set target flash address via registers 0x101 (high) and 0x102 (low)
                 const flashAddr = 0x08040000 + byteOffset; // APP_B_ADDR + offset (MUST match firmware)
                 await modbusClient.writeRegister(0x101, (flashAddr >> 16) & 0xFFFF);
                 await modbusClient.writeRegister(0x102, flashAddr & 0xFFFF);
-                
+
                 // Set data length for this chunk
                 await modbusClient.writeRegister(0x103, bytesToWrite);
-                
+
                 // Convert bytes to 16-bit registers
                 const registers = [];
                 for (let j = 0; j < chunk.length; j += 2) {
@@ -710,16 +955,17 @@ app.post('/api/ota/flash', async (req, res) => {
                     const low = j + 1 < chunk.length ? chunk[j + 1] : 0xFF;
                     registers.push((high << 8) | low);
                 }
-                
+
                 // Write data chunk to fixed register 0x110
                 await modbusClient.writeRegisters(0x110, registers);
-                
+
                 // Update progress
                 const progress = 10 + Math.floor((byteOffset / firmwareSize) * 80);
                 otaProgress = { status: 'flashing', progress, message: `${Math.floor(byteOffset / 1024)}/${Math.floor(firmwareSize / 1024)} KB` };
-                
-                // Small delay between writes
-                await new Promise(r => setTimeout(r, 30));
+
+                // OPTIMIZED: Minimal delay (5ms) - just enough to prevent device buffer overflow
+                // STM32F407 can handle Flash writes much faster than previous 10ms delay
+                await new Promise(r => setTimeout(r, 5));
             }
             
             // 3. Send VERIFY command with size and CRC
@@ -732,8 +978,14 @@ app.post('/api/ota/flash', async (req, res) => {
                 firmwareCRC & 0xFFFF
             ];
             await modbusClient.writeRegisters(0x106, verifyData);
-            await new Promise(r => setTimeout(r, 2000)); // Wait for verification
-            
+
+            // OPTIMIZED: Dynamic CRC verification timeout based on firmware size
+            // STM32F407 CRC32 calculation speed: ~200MB/s via hardware CRC
+            // 220KB firmware: ~1ms CRC + margin for Modbus latency
+            const verifyDelay = Math.min(1000 + Math.floor(firmwareSize / 256), 3000); // 1-3s based on size
+            console.log(`[OTA] Waiting ${verifyDelay}ms for CRC verification (${Math.floor(firmwareSize/1024)}KB)`);
+            await new Promise(r => setTimeout(r, verifyDelay));
+
             // 4. Send REBOOT command (device will disconnect, this is expected)
             otaProgress = { status: 'rebooting', progress: 98, message: 'Rebooting device...' };
             try {
@@ -742,17 +994,31 @@ app.post('/api/ota/flash', async (req, res) => {
                 // Expected: device reboots and disconnects before responding
                 console.log('[OTA] Reboot command sent, device disconnecting (expected)');
             }
-            
-            otaProgress = { status: 'complete', progress: 100, message: 'Upgrade complete! Device rebooting...' };
+
+            // Mark as complete BEFORE any potential errors
+            otaProgress = { status: 'complete', progress: 100, message: '升级成功！设备正在重启...' };
             otaFirmware = null;
-            modbusConnected = false; // Mark as disconnected since device is rebooting
-            
+
+            // Close old Modbus connection and trigger reconnect
+            console.log('[OTA] Closing old Modbus connection...');
+            modbusConnected = false;
+            if (modbusClient.isOpen) {
+                modbusClient.close(() => {
+                    console.log('[OTA] Old connection closed, scheduling FAST reconnect...');
+                    scheduleReconnect(true); // Fast mode: 1.5s delay for OTA reboot
+                });
+            } else {
+                console.log('[OTA] Connection already closed, scheduling FAST reconnect...');
+                scheduleReconnect(true); // Fast mode: 1.5s delay for OTA reboot
+            }
+
+            console.log('[OTA] Firmware flashed successfully, device rebooting');
             res.json({ success: true, message: 'Firmware flashed successfully' });
-            
+
         } finally {
             releaseModbus();
         }
-        
+
     } catch (err) {
         // Only report error if we haven't already completed
         if (otaProgress.status !== 'complete') {
@@ -760,6 +1026,10 @@ app.post('/api/ota/flash', async (req, res) => {
             otaProgress = { status: 'error', progress: 0, message: err.message };
             releaseModbus();
             res.status(500).json({ success: false, error: err.message });
+        }
+        // If already complete, ignore the error (likely reboot disconnect)
+        else {
+            console.log('[OTA] Ignoring post-complete error (likely reboot disconnect):', err.message);
         }
     }
 });

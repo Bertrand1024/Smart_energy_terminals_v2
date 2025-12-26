@@ -9,6 +9,7 @@
  */
 
 #include "modbus_tcp.h"
+#include "system_config.h"  /* System-wide constants */
 #include "lwip/opt.h"
 #include "lwip/api.h"
 #include "lwip/sys.h"
@@ -20,13 +21,14 @@
 #include <stdio.h>
 
 /* Modbus Constants */
-#define MB_TCP_PORT             502
+#define MB_TCP_PORT             MODBUS_TCP_PORT
 #define MB_TCP_TID              0
 #define MB_TCP_PID              2
 #define MB_TCP_LEN              4
 #define MB_TCP_UID              6
 #define MB_TCP_FUNC             7
 #define MB_TCP_DATA_START       8
+#define MB_TCP_MAX_CLIENTS      MODBUS_TCP_MAX_CLIENTS
 
 /* Modbus Function Codes */
 #define MB_FUNC_READ_HOLDING    0x03
@@ -260,16 +262,15 @@ static void modbus_handle_03(struct netconn *conn, uint8_t *req_adu)
     {
         uint16_t reg_addr = start_addr + i;
         uint32_t val32 = 0;
-        /* float valf = 0.0f; */ /* Unused */
-        
-        /* Map Sensor Data (Mirror of Input Registers) */
-        if (reg_addr < 0x0064)
+
+        /* Map Sensor Data (Only 0x00-0x0B, same as FC04) */
+        if (reg_addr < MODBUS_INPUT_COUNT)
         {
              sensor_data_t local_data;
              taskENTER_CRITICAL();
              local_data = g_SensorData;
              taskEXIT_CRITICAL();
-             
+
              if (reg_addr == 0) {
                  memcpy(&val32, &local_data.voltage, 4);
                  p_data[i*2] = (val32 >> 24) & 0xFF; p_data[i*2+1] = (val32 >> 16) & 0xFF;
@@ -306,24 +307,24 @@ static void modbus_handle_03(struct netconn *conn, uint8_t *req_adu)
              continue;
         }
 
-        if (reg_addr == 0x0064) /* Relay State */
+        if (reg_addr == MODBUS_HOLDING_RELAY) /* Relay State */
         {
             p_data[i*2] = 0;
             p_data[i*2+1] = relay_get();
         }
-        else if (reg_addr == 0x0065) /* Protection Curr High */
+        else if (reg_addr == MODBUS_HOLDING_PROT_CURR_H) /* Protection Curr High */
         {
             memcpy(&val32, &g_SysParam.protection_curr, 4);
             p_data[i*2] = (val32 >> 24) & 0xFF;
             p_data[i*2+1] = (val32 >> 16) & 0xFF;
         }
-        else if (reg_addr == 0x0066) /* Protection Curr Low */
+        else if (reg_addr == MODBUS_HOLDING_PROT_CURR_L) /* Protection Curr Low */
         {
             memcpy(&val32, &g_SysParam.protection_curr, 4);
             p_data[i*2] = (val32 >> 8) & 0xFF;
             p_data[i*2+1] = (val32 & 0xFF);
         }
-        else if (reg_addr == 0x0067) /* Auto Reclose */
+        else if (reg_addr == MODBUS_HOLDING_AUTO_RECLOSE) /* Auto Reclose */
         {
             p_data[i*2] = (g_SysParam.auto_reclose >> 8) & 0xFF;
             p_data[i*2+1] = (g_SysParam.auto_reclose & 0xFF);
@@ -346,13 +347,13 @@ static void modbus_handle_03(struct netconn *conn, uint8_t *req_adu)
             p_data[i*2] = (g_history_read_index >> 8) & 0xFF;
             p_data[i*2+1] = g_history_read_index & 0xFF;
         }
-        else if (reg_addr >= 0x0083 && reg_addr <= 0x0114) /* History Data (max 10 records = 100 registers) */
+        else if (reg_addr >= MODBUS_HIST_DATA_BASE && reg_addr <= 0x0114) /* History Data (max 300 records = 3000 registers) */
         {
             /* Each sensor_record_t = 10 registers: timestamp(2) + V(2) + I(2) + P(2) + E(2) */
             /* Register 0x83-0x8C = record 0, 0x8D-0x96 = record 1, etc */
-            uint16_t record_offset = (reg_addr - 0x0083) / 10;
-            uint16_t reg_in_record = (reg_addr - 0x0083) % 10;
-            uint16_t target_index = (g_history_read_index + record_offset) % 100;
+            uint16_t record_offset = (reg_addr - MODBUS_HIST_DATA_BASE) / 10;
+            uint16_t reg_in_record = (reg_addr - MODBUS_HIST_DATA_BASE) % 10;
+            uint16_t target_index = (g_history_read_index + record_offset) % HIST_MAX_RECORDS;
             
             sensor_record_t record;
             storage_read_history_at(target_index, &record);
@@ -434,7 +435,7 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
     uint16_t reg_val  = (req_adu[MB_TCP_DATA_START + 2] << 8) | req_adu[MB_TCP_DATA_START + 3];
     /* uint16_t tid = (req_adu[MB_TCP_TID] << 8) | req_adu[MB_TCP_TID + 1]; */ /* Unused */
     
-    if (reg_addr == 0x0064) /* Relay Control */
+    if (reg_addr == MODBUS_HOLDING_RELAY) /* Relay Control */
     {
         if (reg_val == 1)
         {
@@ -456,13 +457,13 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
              return;
         }
     }
-    else if (reg_addr == 0x0067) /* Auto Reclose */
+    else if (reg_addr == MODBUS_HOLDING_AUTO_RECLOSE) /* Auto Reclose */
     {
         g_SysParam.auto_reclose = reg_val;
         storage_save_param();
         printf("[Modbus] Auto Reclose: %d\r\n", reg_val);
     }
-    else if (reg_addr == 0x0068) /* Energy Reset */
+    else if (reg_addr == MODBUS_HOLDING_ENERGY_RESET) /* Energy Reset */
     {
         if (reg_val == 1)
         {
@@ -482,7 +483,7 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
             printf("[Modbus] History Sectors Erased\r\n");
         }
     }
-    else if (reg_addr == 0x0082) /* Set History Read Index */
+    else if (reg_addr == MODBUS_HIST_READ_IDX) /* Set History Read Index */
     {
         if (reg_val < 720)
         {
@@ -496,7 +497,7 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
         }
     }
     /* ========== OTA Registers 0x100-0x105 ========== */
-    else if (reg_addr == 0x0100) /* OTA Command */
+    else if (reg_addr == MODBUS_OTA_CMD) /* OTA Command */
     {
         switch (reg_val)
         {
@@ -518,23 +519,23 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
                 break;
         }
     }
-    else if (reg_addr == 0x0101) /* OTA_ADDR_H */
+    else if (reg_addr == MODBUS_OTA_ADDR_H) /* OTA_ADDR_H */
     {
         g_OtaState.write_addr = (g_OtaState.write_addr & 0x0000FFFF) | ((uint32_t)reg_val << 16);
     }
-    else if (reg_addr == 0x0102) /* OTA_ADDR_L */
+    else if (reg_addr == MODBUS_OTA_ADDR_L) /* OTA_ADDR_L */
     {
         g_OtaState.write_addr = (g_OtaState.write_addr & 0xFFFF0000) | reg_val;
     }
-    else if (reg_addr == 0x0103) /* OTA_LEN (for next write) */
+    else if (reg_addr == MODBUS_OTA_LEN) /* OTA_LEN (for next write) */
     {
         g_OtaState.total_size = reg_val;
     }
-    else if (reg_addr == 0x0104) /* OTA_CRC_L */
+    else if (reg_addr == MODBUS_OTA_CRC_L) /* OTA_CRC_L */
     {
         g_OtaState.expected_crc = (g_OtaState.expected_crc & 0xFFFF0000) | reg_val;
     }
-    else if (reg_addr == 0x0105) /* OTA_CRC_H */
+    else if (reg_addr == MODBUS_OTA_CRC_H) /* OTA_CRC_H */
     {
         g_OtaState.expected_crc = (g_OtaState.expected_crc & 0x0000FFFF) | ((uint32_t)reg_val << 16);
     }
@@ -566,8 +567,8 @@ static void modbus_handle_10(struct netconn *conn, uint8_t *req_adu)
         return;
     }
     
-    /* Handle threshold write (registers 0x65-0x66) */
-    if (start_addr == 0x0065 && quantity == 2)
+    /* Handle threshold write (registers MODBUS_HOLDING_PROT_CURR_H/L) */
+    if (start_addr == MODBUS_HOLDING_PROT_CURR_H && quantity == 2)
     {
         /* Parse Float32 from 2 registers (Big Endian) */
         uint32_t val32 = ((uint32_t)req_adu[MB_TCP_DATA_START + 5] << 24) |
@@ -590,8 +591,8 @@ static void modbus_handle_10(struct netconn *conn, uint8_t *req_adu)
             return;
         }
     }
-    /* ========== OTA Verify Command (0x106-0x109: size_h, size_l, crc_h, crc_l) ========== */
-    else if (start_addr == 0x0106 && quantity == 4)
+    /* ========== OTA Verify Command (MODBUS_OTA_VERIFY_BASE: size_h, size_l, crc_h, crc_l) ========== */
+    else if (start_addr == MODBUS_OTA_VERIFY_BASE && quantity == 4)
     {
         /* Parse firmware size and CRC */
         uint32_t size = ((uint32_t)req_adu[MB_TCP_DATA_START + 5] << 24) |
@@ -609,8 +610,8 @@ static void modbus_handle_10(struct netconn *conn, uint8_t *req_adu)
             return;
         }
     }
-    /* ========== OTA Data Write (0x110) ========== */
-    else if (start_addr == 0x0110)
+    /* ========== OTA Data Write (MODBUS_OTA_DATA_BASE) ========== */
+    else if (start_addr == MODBUS_OTA_DATA_BASE)
     {
         /* Use pre-set address from FC06 registers 0x101-0x102 */
         uint32_t addr = g_OtaState.write_addr;
@@ -720,8 +721,15 @@ void modbus_task(void *pvParameters)
                 err = netconn_accept(conn, &newconn);
                 if (err == ERR_OK)
                 {
-                    printf("[Modbus] Client connected\r\n");
-                    
+                    ip_addr_t remote_addr;
+                    u16_t remote_port;
+                    netconn_getaddr(newconn, &remote_addr, &remote_port, 0);  /* 0 = remote */
+                    printf("[Modbus] Client connected from %s port %u\r\n",
+                           ipaddr_ntoa(&remote_addr), remote_port);
+
+                    /* Set receive timeout (30 seconds) */
+                    netconn_set_recvtimeout(newconn, MODBUS_TCP_TIMEOUT_MS);
+
                     /* Process internal connection loop */
                     struct netbuf *buf;
                     while ((err = netconn_recv(newconn, &buf)) == ERR_OK)

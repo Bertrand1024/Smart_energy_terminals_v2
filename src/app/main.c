@@ -54,15 +54,34 @@ int main(void)
     lcd_init();
     key_init();
     sram_init();
-    
-    my_mem_init(SRAMIN);
-    my_mem_init(SRAMEX);
-    my_mem_init(SRAMCCM);
-    
+
+    /* Test External SRAM before using it */
+    uint32_t *extsram_test = (uint32_t*)0x68000000;
+    uint32_t test_pattern = 0xA5A5A5A5;
+    uint32_t test_read = 0;
+
+    *extsram_test = test_pattern;
+    test_read = *extsram_test;
+
+    if (test_read == test_pattern) {
+        printf("[OK] External SRAM Detected (1MB)\r\n");
+        my_mem_init(SRAMIN);
+        my_mem_init(SRAMEX);
+        my_mem_init(SRAMCCM);
+    } else {
+        printf("[ERR] External SRAM NOT DETECTED!\r\n");
+        printf("[ERR] W:0x%08X R:0x%08X\r\n", test_pattern, test_read);
+        printf("[SYS] Running in INTERNAL SRAM ONLY mode!\r\n");
+        /* Only initialize internal SRAM */
+        my_mem_init(SRAMIN);
+        my_mem_init(SRAMCCM);
+        /* DO NOT initialize SRAMEX - it would cause HardFault */
+    }
+
     i2c_init();
     relay_init();
     spi1_init();
-    
+
     printf("[OK] Hardware peripherals initialized\r\n");
     
     if (W25Q128_Init() == 0)

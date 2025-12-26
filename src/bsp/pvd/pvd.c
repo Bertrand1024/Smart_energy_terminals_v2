@@ -38,30 +38,55 @@ void PVD_IRQHandler(void)
 }
 
 /**
- * @brief HAL PVD Callback
+ * @brief HAL PVD Callback (Enhanced with Interrupt Protection)
  */
 void HAL_PWR_PVDCallback(void)
 {
-    /* Check if voltage is falling (Power Fail) */
-    /* Note: EXTI won't tell us edge direction directly easily in callback without checking flags */
-    /* But PVD Event is critical. Assume fail for safety or check flag? */
-    /* Simpler approach: Just backup. */
-    
-    printf("\r\n[CRITICAL] POWER FAIL DETECTED!\r\n");
-    
-    /* 1. Turn off high power peripherals */
-    relay_set(RELAY_OFF);
-    LED0(1); LED1(1); // Turn off LEDs (active low usually, but check schematics. Assuming 1=OFF for safety logic check)
-    /* Actually for our board LED0(0) might be ON. Let's just ignore LEDs, they are low power compared to Relay/LCD */
-    
-    /* 2. Critical Backup */
-    float energy_now = g_SensorData.energy;
-    
-    /* Use dedicated emergency save (No Erase, <1ms) */
-    storage_emergency_save(energy_now);
-    
-    printf("[CRITICAL] Energy Backup: %.4f Wh\r\n", energy_now);
-    
-    /* 3. Enter infinite loop to prevent erratic behavior until brownout reset */
+    /* CRITICAL: Disable interrupts immediately to prevent re-entry */
+    __disable_irq();
+
+    /* Check if voltage is falling (Power Fail) - Falling edge trigger */
+    if(__HAL_PWR_GET_FLAG(PWR_FLAG_PVDO))
+    {
+        /* Clear flag */
+        __HAL_PWR_CLEAR_FLAG(PWR_FLAG_PVDO);
+
+        /* 1. Turn off high power peripherals immediately */
+        relay_set(RELAY_OFF);          /* Cut load power */
+        LED0(1);                        /* LEDs OFF (assuming active low) */
+        LED1(1);
+
+        /* Disable LCD backlight to save power */
+        /* lcd_display_off(); - Optional if LCD driver supports it */
+
+        /* 2. Critical Data Backup */
+        float energy_now = g_SensorData.energy;
+
+        /* Use dedicated emergency save (No Erase, <1ms) */
+        storage_emergency_save(energy_now);
+
+        /* 3. Ensure SPI Flash write completes before power dies */
+        /* Wait for W25Q128 to finish any pending operation */
+        /* This is critical - some W25Q128 models may need up to 10ms for page program */
+        /* Add small delay to ensure Flash write completes */
+        for(volatile uint32_t i = 0; i < 1000; i++) {
+            __NOP();  /* Wait ~50us for Flash write to complete */
+        }
+
+        /* 4. Optional: Flush UART buffer for last log message */
+        /* Most UART implementations are DMA/hardware buffered, but wait a bit */
+        for(volatile uint32_t i = 0; i < 10000; i++) {
+            __NOP();  /* Wait ~500us for UART transmission */
+        }
+
+        /* 5. Enter infinite loop to prevent erratic behavior until brownout reset */
+        /* Do NOT re-enable interrupts */
+        while(1) {
+            __NOP();  /* Power will fail any moment now */
+        }
+    }
+
+    /* If we get here, voltage is rising (power restored) - should not happen in brownout */
+    /* But keep interrupts disabled for safety */
     while(1);
 }

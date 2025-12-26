@@ -8,6 +8,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
+    <!-- Chart.js for waveforms -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <!-- Ionicons for better icons -->
     <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
     <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
@@ -167,6 +169,14 @@
                     <div class="page-header">
                         <h2>历史趋势</h2>
                         <div class="header-actions">
+                            <button class="btn-secondary" id="btnExportCSV">
+                                <ion-icon name="download-outline"></ion-icon>
+                                导出CSV
+                            </button>
+                            <button class="btn-secondary" id="btnExportJSON">
+                                <ion-icon name="code-download-outline"></ion-icon>
+                                导出JSON
+                            </button>
                             <button class="btn-primary" id="btnRefreshHistory">
                                 <ion-icon name="refresh-outline"></ion-icon>
                                 刷新数据

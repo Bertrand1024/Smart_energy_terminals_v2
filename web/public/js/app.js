@@ -17,6 +17,7 @@ let lastHistorySave = 0;
 let historyData = [];
 let peakCurrent = 0;
 let minCurrent = Infinity;
+let waveChart = null;  // Chart.js instance
 
 // ============ DOM Elements ============
 const elements = {
@@ -203,6 +204,59 @@ if (elements.btnRefreshHistory) {
     };
 }
 
+// History export buttons
+const btnExportCSV = document.getElementById('btnExportCSV');
+const btnExportJSON = document.getElementById('btnExportJSON');
+
+if (btnExportCSV) {
+    btnExportCSV.onclick = () => exportHistory('csv');
+}
+
+if (btnExportJSON) {
+    btnExportJSON.onclick = () => exportHistory('json');
+}
+
+async function exportHistory(format) {
+    try {
+        showToast(`正在导出${format.toUpperCase()}文件...`);
+
+        const response = await fetch(`/api/history/export?format=${format}`);
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error || 'Export failed');
+        }
+
+        // Get filename from Content-Disposition header
+        const contentDisposition = response.headers.get('Content-Disposition');
+        let filename = `energy_history.${format}`;
+
+        if (contentDisposition) {
+            const filenameMatch = contentDisposition.match(/filename="(.+)"/);
+            if (filenameMatch) {
+                filename = filenameMatch[1];
+            }
+        }
+
+        // Download blob
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+
+        showToast(`${format.toUpperCase()}导出成功!`);
+
+    } catch (err) {
+        console.error('[Export] Error:', err);
+        showToast(`导出失败: ${err.message}`, true);
+    }
+}
+
 // Relay control
 if (elements.relaySwitch) {
     elements.relaySwitch.addEventListener('click', (e) => {
@@ -241,19 +295,22 @@ if (elements.btnResetEnergy) {
 
 function connectWebSocket() {
     ws = new WebSocket(WS_URL);
-    
+
     ws.onopen = () => {
         console.log('[WS] Connected');
         isConnected = true;
-        const txt = document.getElementById('connectionTextSide');
-        if (txt) txt.textContent = '服务器已连接...';
+        updateConnectionStatus(true, '服务器已连接');
     };
-    
+
     ws.onmessage = (event) => {
         try {
             const msg = JSON.parse(event.data);
             if (msg.type === 'data') {
                 updateDisplay(msg);
+                // Update device connection status
+                if (msg.connected !== undefined) {
+                    updateDeviceConnectionStatus(msg.connected);
+                }
             } else if (msg.type === 'success') {
                 showToast(`${msg.action} successful`);
             } else if (msg.type === 'error') {
@@ -263,20 +320,48 @@ function connectWebSocket() {
             console.error('[WS] Parse error:', e);
         }
     };
-    
+
     ws.onclose = () => {
         console.log('[WS] Disconnected');
         isConnected = false;
-        const ind = document.getElementById('connectionIndicator');
-        const txt = document.getElementById('connectionTextSide');
-        if (ind) ind.classList.remove('connected');
-        if (txt) txt.textContent = '服务器断开';
+        updateConnectionStatus(false, '服务器断开');
+        updateDeviceConnectionStatus(false);
         setTimeout(connectWebSocket, 3000);
     };
-    
+
     ws.onerror = (error) => {
         console.error('[WS] Error:', error);
     };
+}
+
+// Update WebSocket server connection status
+function updateConnectionStatus(connected, message) {
+    const ind = document.getElementById('connectionIndicator');
+    const txt = document.getElementById('connectionTextSide');
+
+    if (ind) {
+        ind.className = `status-indicator ${connected ? 'connected' : 'disconnected'}`;
+    }
+    if (txt) {
+        txt.textContent = message || (connected ? '已连接' : '断开');
+    }
+}
+
+// Update Modbus device connection status
+function updateDeviceConnectionStatus(connected) {
+    const deviceIP = document.getElementById('deviceIP');
+    if (deviceIP) {
+        // Get base IP (remove any status text)
+        const baseIP = deviceIP.textContent.replace(/ \(在线\)| \(离线\)/g, '').trim();
+
+        if (connected) {
+            deviceIP.className = 'value-tag normal';
+            deviceIP.textContent = baseIP + ' (在线)';
+        } else {
+            deviceIP.className = 'value-tag alarm';
+            deviceIP.textContent = baseIP + ' (离线)';
+        }
+    }
 }
 
 function sendCommand(action, value) {
@@ -331,153 +416,94 @@ function updateDisplay(data) {
     if (data.threshold !== undefined && elements.thresholdInput && !elements.thresholdInput._userEdited) {
         elements.thresholdInput.value = data.threshold.toFixed(1);
     }
-    
-    // Connection Status (Sidebar)
-    if (data.connected !== undefined) {
-        const sideInd = document.getElementById('connectionIndicator');
-        const sideTxt = document.getElementById('connectionTextSide');
-        
-        if (data.connected) {
-            if (sideInd) sideInd.classList.add('connected');
-            if (sideTxt) sideTxt.textContent = '设备在线';
-        } else {
-            if (sideInd) sideInd.classList.remove('connected');
-            if (sideTxt) sideTxt.textContent = '设备离线';
-        }
-    }
-    
-    // Waveform
-    waveData.push(data.current * 1000);
+
+    // Waveform - Update Chart.js
+    waveData.push(currentMA);
     if (waveData.length > WAVE_MAX_POINTS) {
         waveData.shift();
     }
-    drawWaveform();
-    
+
+    // Update or create chart
+    if (waveChart) {
+        waveChart.data.datasets[0].data = [...waveData];
+        waveChart.update('none');  // 'none' mode for smooth real-time updates
+    }
+
     // History Stats (Real-time)
     updateRealtimeStats(data.energy, currentMA);
 }
 
-function drawWaveform() {
+// ============ Chart.js Waveform ============
+function initWaveChart() {
     const canvas = elements.waveChart;
     if (!canvas) return;
-    
+
     const ctx = canvas.getContext('2d');
-    const width = canvas.offsetWidth;
-    const height = canvas.offsetHeight;
-    
-    if (width === 0 || height === 0) return;
-    
-    // Setup high-DPI canvas
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    ctx.scale(dpr, dpr);
-    
-    ctx.clearRect(0, 0, width, height);
 
-    // Padding for axis labels
-    const padding = { top: 10, right: 10, bottom: 20, left: 35 };
-    const plotWidth = width - padding.left - padding.right;
-    const plotHeight = height - padding.top - padding.bottom;
-    
-    // Settings
-    const Y_MIN = 12; // mA
-    const Y_MAX = 15; // mA
-    
-    // Draw Axis Lines
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    // Y-axis line
-    ctx.moveTo(padding.left, padding.top);
-    ctx.lineTo(padding.left, height - padding.bottom);
-    // X-axis line
-    ctx.lineTo(width - padding.right, height - padding.bottom);
-    ctx.stroke();
-
-    // Draw Y-Axis Labels (Current)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.font = '10px Inter, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    
-    const ySteps = 5;
-    for (let i = 0; i <= ySteps; i++) {
-        const value = Y_MIN + (Y_MAX - Y_MIN) * (i / ySteps);
-        const y = (height - padding.bottom) - (i / ySteps) * plotHeight;
-        
-        ctx.fillText(value.toFixed(1), padding.left - 5, y);
-        
-        // Grid line
-        ctx.beginPath();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-        ctx.moveTo(padding.left, y);
-        ctx.lineTo(width - padding.right, y);
-        ctx.stroke();
-    }
-
-    // Draw X-Axis Labels (Time)
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    const xSteps = 4; // 0, 25, 50, 75, 100
-    // Total time is roughly WAVE_MAX_POINTS * interval (100 * 1s = 100s)
-    
-    for (let i = 0; i <= xSteps; i++) {
-        const x = padding.left + (i / xSteps) * plotWidth;
-        // Label: -100s, -75s, ... 0s
-        const timeLabel = `${Math.round(-(1 - i/xSteps) * 100)}s`;
-        
-        ctx.fillText(timeLabel, x, height - padding.bottom + 5);
-        
-        // Grid line
-        if (i > 0) { // Don't draw over y-axis
-            ctx.beginPath();
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-            ctx.moveTo(x, padding.top);
-            ctx.lineTo(x, height - padding.bottom);
-            ctx.stroke();
+    waveChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: Array(WAVE_MAX_POINTS).fill(''),
+            datasets: [{
+                label: '电流波形',
+                data: Array(WAVE_MAX_POINTS).fill(null),
+                borderColor: '#4facfe',
+                backgroundColor: 'rgba(79, 172, 254, 0.1)',
+                borderWidth: 2,
+                tension: 0.4,
+                fill: true,
+                pointRadius: 0,
+                pointHoverRadius: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: {
+                duration: 0  // Disable animation for real-time performance
+            },
+            interaction: {
+                enabled: false  // Disable tooltips for performance
+            },
+            scales: {
+                y: {
+                    min: 12,
+                    max: 15,
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.05)',
+                        drawBorder: false
+                    },
+                    ticks: {
+                        color: 'rgba(255, 255, 255, 0.6)',
+                        font: { size: 10 },
+                        stepSize: 0.5,
+                        callback: function(value) {
+                            return value.toFixed(1) + ' mA';
+                        }
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false,
+                        drawBorder: false
+                    },
+                    ticks: {
+                        display: false  // Hide x-axis labels
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    enabled: false  // Disable tooltips
+                }
+            }
         }
-    }
+    });
 
-    if (waveData.length < 2) return;
-    
-    // Draw Waveform
-    const xStep = plotWidth / (WAVE_MAX_POINTS - 1); // -1 to fill width
-    
-    const gradient = ctx.createLinearGradient(0, 0, width, 0);
-    gradient.addColorStop(0, 'rgba(79, 172, 254, 0.5)');
-    gradient.addColorStop(1, '#4facfe');
-    
-    ctx.strokeStyle = gradient;
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    
-    for (let i = 0; i < waveData.length; i++) {
-        let value = waveData[i];
-        // Clamp for display
-        if (value < Y_MIN) value = Y_MIN;
-        if (value > Y_MAX) value = Y_MAX;
-        
-        const x = padding.left + i * xStep;
-        // Invert Y: value increase goes UP
-        const normalizedY = (value - Y_MIN) / (Y_MAX - Y_MIN);
-        const y = (height - padding.bottom) - normalizedY * plotHeight;
-        
-        if (i === 0) {
-            ctx.moveTo(x, y);
-        } else {
-            ctx.lineTo(x, y);
-        }
-    }
-    ctx.stroke();
-    
-    // Glow effect
-    ctx.shadowBlur = 10;
-    ctx.shadowColor = '#4facfe';
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    console.log('[Chart] Waveform chart initialized');
 }
 
 // ============ Navigation ============
@@ -515,18 +541,21 @@ updateDate();
 
 // Initialize
 function init() {
-    console.log('Smart Energy Dashboard v1.1 - Cleaned');
-    
+    console.log('Smart Energy Dashboard v2.0 - Chart.js Enhanced');
+
     // Ensure toast is hidden on startup
     if (elements.toast) {
         elements.toast.classList.remove('show');
     }
 
+    // Initialize Chart.js waveform
+    initWaveChart();
+
     loadHistory();
     updateHistoryStats();
     connectWebSocket();
     lastHistorySave = Date.now();
-    
+
     // Initialize OTA handlers
     initOtaHandlers();
 }
@@ -534,6 +563,9 @@ function init() {
 // ============ OTA Firmware Update ============
 let otaFile = null;
 let otaPollingInterval = null;
+let otaStartTime = null;
+let otaLastProgress = 0;
+let otaLastUpdate = null;
 
 function initOtaHandlers() {
     const fileInput = document.getElementById('firmwareFile');
@@ -545,17 +577,20 @@ function initOtaHandlers() {
     
     // File selection
     btnSelect.addEventListener('click', () => fileInput.click());
-    
+
     fileInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (file) {
             const ext = file.name.split('.').pop().toLowerCase();
             if (!['bin', 'hex', 'elf'].includes(ext)) {
-                showToast('请选择 .bin, .hex 或 .elf 固件文件', 'error');
+                showToast('请选择 .bin, .hex 或 .elf 固件文件', true);
                 return;
             }
             otaFile = file;
-            fileNameEl.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+            const sizeKB = (file.size / 1024).toFixed(1);
+            const sizeMB = (file.size / 1024 / 1024).toFixed(2);
+            const sizeStr = sizeMB > 0.1 ? `${sizeMB} MB` : `${sizeKB} KB`;
+            fileNameEl.textContent = `${file.name} (${sizeStr})`;
             btnStart.disabled = false;
         }
     });
@@ -563,44 +598,74 @@ function initOtaHandlers() {
     // Start OTA
     btnStart.addEventListener('click', async () => {
         if (!otaFile) {
-            showToast('请先选择固件文件', 'error');
+            showToast('请先选择固件文件', true);
             return;
         }
-        
-        let confirmMsg = '确定要开始固件升级吗？设备将在升级后自动重启。';
+
+        // Enhanced confirmation dialog with detailed info
+        const sizeKB = (otaFile.size / 1024).toFixed(1);
+        const sizeMB = (otaFile.size / 1024 / 1024).toFixed(2);
+        const estimatedTime = Math.ceil(otaFile.size / 1024 / 8); // ~8KB/s
+
+        let confirmMsg = `⚠️ 确认开始固件升级？\n\n` +
+            `📁 文件: ${otaFile.name}\n` +
+            `📦 大小: ${sizeMB > 0.1 ? sizeMB + ' MB' : sizeKB + ' KB'}\n` +
+            `⏱️ 预计: ~${estimatedTime}秒\n\n` +
+            `⚠️ 注意:\n` +
+            `• 请勿关闭浏览器\n` +
+            `• 设备将自动重启\n` +
+            `• 确保供电稳定\n`;
+
         if (!otaFile.name.endsWith('.bin')) {
-            confirmMsg += '\n注意：非 .bin 文件将由服务器自动转换，请确保该文件适用于本设备地址空间。';
+            confirmMsg += `• 文件将自动转换\n`;
         }
-        
+
+        confirmMsg += `\n是否继续？`;
+
         if (!confirm(confirmMsg)) {
             return;
         }
-        
+
+        // Update UI
         btnStart.disabled = true;
         btnSelect.disabled = true;
-        
+        btnStart.innerHTML = '<ion-icon name="hourglass-outline"></ion-icon> 升级中...';
+
         document.getElementById('otaProgress').style.display = 'flex';
-        
+
+        // Initialize tracking
+        otaStartTime = Date.now();
+        otaLastProgress = 0;
+        otaLastUpdate = Date.now();
+
         try {
             // 1. Upload firmware
-            updateOtaProgress(2, '正在上传并处理固件...');
-            
+            updateOtaProgress(0, '正在上传...', 'uploading');
+
             const arrayBuffer = await otaFile.arrayBuffer();
-            // Append filename to URL for server-side extension detection
+            const firmware = new Uint8Array(arrayBuffer);
+
+            console.log(`[OTA] Uploading firmware: ${firmware.length} bytes`);
+
             const response = await fetch(`/api/ota/upload?filename=${encodeURIComponent(otaFile.name)}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/octet-stream' },
-                body: arrayBuffer
+                headers: {
+                    'Content-Type': 'application/octet-stream'
+                },
+                body: firmware
             });
-            
+
             if (!response.ok) {
                 const errData = await response.json();
                 throw new Error(errData.error || 'Upload failed');
             }
-            
+
+            const uploadResult = await response.json();
+            console.log(`[OTA] Upload successful: ${uploadResult.size} bytes`);
+
             // 2. Start flash process
-            updateOtaProgress(5, '正在写入固件...');
-            
+            updateOtaProgress(5, '正在擦除Flash...', 'erasing');
+
             fetch('/api/ota/flash', { method: 'POST' })
                 .then(r => r.json())
                 .then(data => {
@@ -609,52 +674,102 @@ function initOtaHandlers() {
                     }
                 })
                 .catch(err => {
-                    showToast(`升级失败: ${err.message}`, 'error');
+                    throw new Error(`烧录失败: ${err.message}`);
                 });
-            
+
             // 3. Poll progress
             startOtaProgressPolling();
-            
+
         } catch (err) {
-            showToast(`升级失败: ${err.message}`, 'error');
+            console.error('[OTA] Error:', err);
+            showToast(`升级失败: ${err.message}`, true);
             resetOtaUI();
         }
     });
 }
 
-function updateOtaProgress(progress, message) {
+function updateOtaProgress(progress, message, status = null) {
     const fillEl = document.getElementById('otaProgressFill');
     const percentEl = document.getElementById('otaProgressPercent');
     const textEl = document.getElementById('otaProgressText');
-    
+
     if (fillEl) fillEl.style.width = `${progress}%`;
     if (percentEl) percentEl.textContent = `${progress}%`;
-    if (textEl) textEl.textContent = message || '';
+
+    // Update status message (simplified, no speed/ETA)
+    if (textEl) {
+        textEl.textContent = message;
+
+        // Update text color based on status
+        textEl.className = 'progress-status';
+        if (status === 'error') {
+            textEl.style.color = 'var(--danger)';
+        } else if (status === 'complete') {
+            textEl.style.color = 'var(--success)';
+        } else if (status === 'erasing' || status === 'verifying') {
+            textEl.style.color = 'var(--warning)';
+        } else {
+            textEl.style.color = 'var(--text-primary)';
+        }
+    }
+
+    // Track progress for potential future use
+    if (otaStartTime && progress > otaLastProgress) {
+        otaLastProgress = progress;
+        otaLastUpdate = Date.now();
+    }
 }
 
 function startOtaProgressPolling() {
     if (otaPollingInterval) clearInterval(otaPollingInterval);
-    
+
     otaPollingInterval = setInterval(async () => {
         try {
             const response = await fetch('/api/ota/status');
             const data = await response.json();
-            
-            updateOtaProgress(data.progress, data.message);
-            
+
+            // Map status to visual indicator
+            let status = null;
+            if (data.status === 'erasing') {
+                status = 'erasing';
+            } else if (data.status === 'verifying') {
+                status = 'verifying';
+            } else if (data.status === 'flashing') {
+                status = 'flashing';
+            } else if (data.status === 'complete') {
+                status = 'complete';
+            } else if (data.status === 'error') {
+                status = 'error';
+            }
+
+            updateOtaProgress(data.progress, data.message, status);
+
             if (data.status === 'complete') {
                 clearInterval(otaPollingInterval);
-                showToast('固件升级成功！设备正在重启...', 'success');
-                resetOtaUI();
+                otaPollingInterval = null;
+
+                // Show success message
+                showToast('✅ 固件升级成功！设备正在重启...', false);
+
+                // Reset UI after delay
+                setTimeout(() => {
+                    resetOtaUI();
+                }, 3000);
+
             } else if (data.status === 'error') {
                 clearInterval(otaPollingInterval);
-                showToast(`升级失败: ${data.message}`, 'error');
+                otaPollingInterval = null;
+
+                // Show error message
+                showToast(`❌ 升级失败: ${data.message}`, true);
                 resetOtaUI();
             }
+
         } catch (err) {
             console.error('[OTA] Poll error:', err);
+            // Don't reset UI on network error, just log it
         }
-    }, 500);
+    }, 300); // Poll every 300ms for smoother updates
 }
 
 function resetOtaUI() {
@@ -662,14 +777,37 @@ function resetOtaUI() {
     const btnSelect = document.getElementById('btnSelectFirmware');
     const fileNameEl = document.getElementById('firmwareName');
     const progressEl = document.getElementById('otaProgress');
-    
-    if (btnStart) btnStart.disabled = true;
+
+    if (btnStart) {
+        btnStart.disabled = true;
+        btnStart.innerHTML = '<ion-icon name="rocket-outline"></ion-icon> 开始升级';
+    }
     if (btnSelect) btnSelect.disabled = false;
     if (fileNameEl) fileNameEl.textContent = '未选择文件';
-    if (progressEl) progressEl.style.display = 'none';
-    
+    if (progressEl) {
+        // Hide progress with a fade effect
+        progressEl.style.opacity = '0';
+        setTimeout(() => {
+            progressEl.style.display = 'none';
+            progressEl.style.opacity = '1';
+        }, 300);
+    }
+
+    // Reset tracking variables
     otaFile = null;
-    document.getElementById('firmwareFile').value = '';
+    otaStartTime = null;
+    otaLastProgress = 0;
+    otaLastUpdate = null;
+
+    // Reset file input
+    const fileInput = document.getElementById('firmwareFile');
+    if (fileInput) fileInput.value = '';
+
+    // Clear polling
+    if (otaPollingInterval) {
+        clearInterval(otaPollingInterval);
+        otaPollingInterval = null;
+    }
 }
 
 init();

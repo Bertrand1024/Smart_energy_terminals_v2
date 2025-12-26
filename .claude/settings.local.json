@@ -1,7 +1,9 @@
 {
+  "model": "opus",
   "permissions": {
     "allow": [
-      "Bash(ninja:*)"
+      "Edit",
+      "Bash(cd:*)"
     ]
   }
 }
