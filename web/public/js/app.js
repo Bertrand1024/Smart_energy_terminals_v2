@@ -123,28 +123,37 @@ function updateHistoryStats() {
 
 function renderRecordsList() {
     if (!elements.recordsBody) return;
-    
+
     elements.recordsBody.innerHTML = '';
-    
+
     if (historyData.length === 0) {
-        elements.recordsBody.innerHTML = '<div class="record-row"><span>暂无数据</span><span></span><span></span><span></span><span></span></div>';
+        elements.recordsBody.innerHTML = `
+            <div class="table-row">
+                <div class="table-col index">--</div>
+                <div class="table-col">暂无数据</div>
+                <div class="table-col">--</div>
+                <div class="table-col">--</div>
+                <div class="table-col">--</div>
+            </div>
+        `;
         return;
     }
-    
+
     const records = historyData.slice().reverse();
     records.forEach((record, index) => {
         const row = document.createElement('div');
-        row.className = 'record-row';
+        row.className = 'table-row';
         const voltage = record.voltage !== undefined ? record.voltage.toFixed(2) : '--';
         const current = record.current !== undefined ? (record.current * 1000).toFixed(2) : '--';
         const power = record.power !== undefined ? (record.power * 1000).toFixed(2) : '--';
         const energy = record.energy !== undefined ? (record.energy * 1000).toFixed(3) : '--';
+
         row.innerHTML = `
-            <span>${historyData.length - index}</span>
-            <span>${voltage}</span>
-            <span>${current}</span>
-            <span>${power}</span>
-            <span>${energy}</span>
+            <div class="table-col index">${historyData.length - index}</div>
+            <div class="table-col">${voltage}</div>
+            <div class="table-col">${current}</div>
+            <div class="table-col">${power}</div>
+            <div class="table-col">${energy}</div>
         `;
         elements.recordsBody.appendChild(row);
     });
