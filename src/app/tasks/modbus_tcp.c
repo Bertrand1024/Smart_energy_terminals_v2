@@ -15,6 +15,7 @@
 #include "sensor_task.h" /* Access to g_SensorData */
 #include "relay/relay.h"
 #include "storage/storage.h"
+#include "ota/ota.h"  /* OTA Update Handler */
 #include <string.h>
 #include <stdio.h>
 
@@ -494,6 +495,49 @@ static void modbus_handle_06(struct netconn *conn, uint8_t *req_adu)
             return;
         }
     }
+    /* ========== OTA Registers 0x100-0x105 ========== */
+    else if (reg_addr == 0x0100) /* OTA Command */
+    {
+        switch (reg_val)
+        {
+            case OTA_CMD_ERASE:
+                ota_erase_slot_b();
+                break;
+            case OTA_CMD_VERIFY:
+                /* Verify triggered via FC10 with size/crc params */
+                break;
+            case OTA_CMD_REBOOT:
+                /* Send response first, then reboot */
+                netconn_write(conn, req_adu, 12, NETCONN_COPY);
+                ota_reboot();
+                return; /* Never reaches here */
+            case OTA_CMD_GET_STATUS:
+                /* Status returned via read */
+                break;
+            default:
+                break;
+        }
+    }
+    else if (reg_addr == 0x0101) /* OTA_ADDR_H */
+    {
+        g_OtaState.write_addr = (g_OtaState.write_addr & 0x0000FFFF) | ((uint32_t)reg_val << 16);
+    }
+    else if (reg_addr == 0x0102) /* OTA_ADDR_L */
+    {
+        g_OtaState.write_addr = (g_OtaState.write_addr & 0xFFFF0000) | reg_val;
+    }
+    else if (reg_addr == 0x0103) /* OTA_LEN (for next write) */
+    {
+        g_OtaState.total_size = reg_val;
+    }
+    else if (reg_addr == 0x0104) /* OTA_CRC_L */
+    {
+        g_OtaState.expected_crc = (g_OtaState.expected_crc & 0xFFFF0000) | reg_val;
+    }
+    else if (reg_addr == 0x0105) /* OTA_CRC_H */
+    {
+        g_OtaState.expected_crc = (g_OtaState.expected_crc & 0x0000FFFF) | ((uint32_t)reg_val << 16);
+    }
     else
     {
          modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_ADDR);
@@ -541,6 +585,42 @@ static void modbus_handle_10(struct netconn *conn, uint8_t *req_adu)
             printf("[Modbus] Threshold set to %.2f mA\r\n", threshold);
         }
         else
+        {
+            modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+            return;
+        }
+    }
+    /* ========== OTA Verify Command (0x106-0x109: size_h, size_l, crc_h, crc_l) ========== */
+    else if (start_addr == 0x0106 && quantity == 4)
+    {
+        /* Parse firmware size and CRC */
+        uint32_t size = ((uint32_t)req_adu[MB_TCP_DATA_START + 5] << 24) |
+                        ((uint32_t)req_adu[MB_TCP_DATA_START + 6] << 16) |
+                        ((uint32_t)req_adu[MB_TCP_DATA_START + 7] << 8)  |
+                        ((uint32_t)req_adu[MB_TCP_DATA_START + 8]);
+        uint32_t crc  = ((uint32_t)req_adu[MB_TCP_DATA_START + 9] << 24) |
+                        ((uint32_t)req_adu[MB_TCP_DATA_START + 10] << 16) |
+                        ((uint32_t)req_adu[MB_TCP_DATA_START + 11] << 8)  |
+                        ((uint32_t)req_adu[MB_TCP_DATA_START + 12]);
+        
+        if (ota_verify_and_prepare(size, crc) != 0)
+        {
+            modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
+            return;
+        }
+    }
+    /* ========== OTA Data Write (0x110+) ========== */
+    else if (start_addr >= 0x0110)
+    {
+        /* Calculate target address in Slot B */
+        uint32_t offset = (start_addr - 0x0110) * 2; /* Each register = 2 bytes */
+        uint32_t addr = APP_B_ADDR + offset;
+        
+        /* Extract data from request */
+        uint8_t *data = &req_adu[MB_TCP_DATA_START + 5];
+        uint16_t len = byte_count;
+        
+        if (ota_write_data(addr, data, len) != 0)
         {
             modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
             return;

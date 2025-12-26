@@ -254,6 +254,35 @@
                                 </button>
                             </div>
                         </div>
+
+                        <!-- OTA Firmware Upgrade Card -->
+                        <div class="setting-card ota">
+                            <div class="setting-icon">
+                                <ion-icon name="cloud-upload-outline"></ion-icon>
+                            </div>
+                            <div class="setting-content">
+                                <h3>固件升级 (OTA)</h3>
+                                <p>上传新固件文件进行远程升级</p>
+                                <div class="ota-upload">
+                                    <input type="file" id="firmwareFile" accept=".bin" style="display:none;">
+                                    <button class="btn-secondary" id="btnSelectFirmware">
+                                        <ion-icon name="document-outline"></ion-icon>
+                                        选择固件
+                                    </button>
+                                    <span class="filename" id="firmwareName">未选择文件</span>
+                                </div>
+                                <div class="ota-progress" id="otaProgress" style="display:none;">
+                                    <div class="progress-bar">
+                                        <div class="progress-fill" id="otaProgressFill"></div>
+                                    </div>
+                                    <span class="progress-text" id="otaProgressText">0%</span>
+                                </div>
+                                <button class="btn-primary" id="btnStartOta" disabled>
+                                    <ion-icon name="rocket-outline"></ion-icon>
+                                    开始升级
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

@@ -69,6 +69,51 @@
                 "showReuseMessage": false,
                 "clear": true
             }
+        },
+        {
+            "label": "Build Bootloader",
+            "type": "shell",
+            "command": "if not exist build mkdir build && cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=${workspaceFolder}/cmake/arm-none-eabi.cmake -S . -B build && ninja -C build",
+            "options": {
+                "cwd": "${workspaceFolder}/src/boot",
+                "shell": {
+                    "executable": "cmd.exe",
+                    "args": ["/d", "/c"]
+                }
+            },
+            "problemMatcher": "$gcc",
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared",
+                "showReuseMessage": false,
+                "clear": true
+            }
+        },
+        {
+            "label": "Flash Bootloader (DAP-Link)",
+            "type": "shell",
+            "command": "openocd -f interface/cmsis-dap.cfg -f target/stm32f4x.cfg -c \"adapter speed 1000\" -c \"program src/boot/build/Bootloader.elf verify reset exit\"",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "cmd.exe",
+                    "args": ["/d", "/c"]
+                }
+            },
+            "problemMatcher": [],
+            "group": "none",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared",
+                "showReuseMessage": false,
+                "clear": true
+            },
+            "dependsOn": "Build Bootloader"
         }
     ]
 }

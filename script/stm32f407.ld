@@ -29,6 +29,8 @@ _Min_Heap_Size = 0x400;      /* required amount of heap (优化: 增加到1KB)  
 _Min_Stack_Size = 0x800;     /* required amount of stack (优化: 增加到2KB) */
 
 /* Specify the memory areas */
+/* OTA Layout: Bootloader uses 0x08000000-0x08003FFF (16KB, Sector 0) */
+/* Application starts at 0x08004000 */
 MEMORY
 {
   FLASH (rx)      : ORIGIN = 0x08000000, LENGTH = 512K

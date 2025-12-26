@@ -44,6 +44,8 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/src/bsp/w25q128
     ${CMAKE_SOURCE_DIR}/src/bsp/sram
     ${CMAKE_SOURCE_DIR}/src/app/storage
+    ${CMAKE_SOURCE_DIR}/src/app/ota
+    ${CMAKE_SOURCE_DIR}/src/boot
     ${CMAKE_SOURCE_DIR}/src/bsp/pvd
     ${CMAKE_SOURCE_DIR}/src/bsp/timer
     ${CMAKE_SOURCE_DIR}/src/bsp/ethernet

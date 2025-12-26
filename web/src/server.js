@@ -560,6 +560,135 @@ app.get('/api/config', (req, res) => {
     });
 });
 
+// ============ OTA Firmware Update API ============
+let otaFirmware = null; // Buffer to hold uploaded firmware
+let otaProgress = { status: 'idle', progress: 0, message: '' };
+
+// Upload firmware file
+app.post('/api/ota/upload', express.raw({ type: 'application/octet-stream', limit: '512kb' }), (req, res) => {
+    if (!req.body || req.body.length === 0) {
+        return res.status(400).json({ success: false, error: 'No firmware data' });
+    }
+    
+    otaFirmware = req.body;
+    otaProgress = { status: 'uploaded', progress: 0, message: `Firmware size: ${otaFirmware.length} bytes` };
+    
+    console.log(`[OTA] Firmware uploaded: ${otaFirmware.length} bytes`);
+    res.json({ success: true, size: otaFirmware.length });
+});
+
+// Calculate CRC32 (same algorithm as firmware)
+function calcCRC32(data) {
+    let crc = 0xFFFFFFFF;
+    const polynomial = 0xEDB88320;
+    
+    for (let i = 0; i < data.length; i++) {
+        crc ^= data[i];
+        for (let j = 0; j < 8; j++) {
+            if (crc & 1) {
+                crc = (crc >>> 1) ^ polynomial;
+            } else {
+                crc >>>= 1;
+            }
+        }
+    }
+    
+    return (~crc) >>> 0;
+}
+
+// Flash firmware to device
+app.post('/api/ota/flash', async (req, res) => {
+    if (!otaFirmware) {
+        return res.status(400).json({ success: false, error: 'No firmware uploaded' });
+    }
+    
+    if (!modbusConnected || !modbusClient.isOpen) {
+        return res.status(503).json({ success: false, error: 'Device not connected' });
+    }
+    
+    const firmwareSize = otaFirmware.length;
+    const firmwareCRC = calcCRC32(otaFirmware);
+    
+    console.log(`[OTA] Starting flash: size=${firmwareSize}, crc=0x${firmwareCRC.toString(16).toUpperCase()}`);
+    
+    try {
+        await acquireModbus(10000);
+        
+        try {
+            // 1. Send ERASE command
+            otaProgress = { status: 'erasing', progress: 5, message: 'Erasing Flash...' };
+            await modbusClient.writeRegister(0x100, 1); // OTA_CMD_ERASE
+            await new Promise(r => setTimeout(r, 3000)); // Wait for erase
+            
+            // 2. Write firmware data in chunks
+            const chunkSize = 100; // 100 registers = 200 bytes per write
+            const totalChunks = Math.ceil(firmwareSize / (chunkSize * 2));
+            
+            for (let i = 0; i < firmwareSize; i += chunkSize * 2) {
+                const remaining = firmwareSize - i;
+                const bytesToWrite = Math.min(chunkSize * 2, remaining);
+                const chunk = otaFirmware.slice(i, i + bytesToWrite);
+                
+                // Convert bytes to 16-bit registers
+                const registers = [];
+                for (let j = 0; j < chunk.length; j += 2) {
+                    const high = chunk[j];
+                    const low = j + 1 < chunk.length ? chunk[j + 1] : 0xFF;
+                    registers.push((high << 8) | low);
+                }
+                
+                // Calculate register address (0x110 + offset)
+                const regAddr = 0x110 + Math.floor(i / 2);
+                
+                // Write chunk
+                await modbusClient.writeRegisters(regAddr, registers);
+                
+                // Update progress
+                const progress = 10 + Math.floor((i / firmwareSize) * 80);
+                otaProgress = { status: 'flashing', progress, message: `Writing: ${Math.floor(i / 1024)}/${Math.floor(firmwareSize / 1024)} KB` };
+                
+                // Small delay between writes
+                await new Promise(r => setTimeout(r, 50));
+            }
+            
+            // 3. Send VERIFY command with size and CRC
+            otaProgress = { status: 'verifying', progress: 92, message: 'Verifying CRC...' };
+            
+            const verifyData = [
+                (firmwareSize >> 16) & 0xFFFF,
+                firmwareSize & 0xFFFF,
+                (firmwareCRC >> 16) & 0xFFFF,
+                firmwareCRC & 0xFFFF
+            ];
+            await modbusClient.writeRegisters(0x106, verifyData);
+            await new Promise(r => setTimeout(r, 2000)); // Wait for verification
+            
+            // 4. Send REBOOT command
+            otaProgress = { status: 'rebooting', progress: 98, message: 'Rebooting device...' };
+            await modbusClient.writeRegister(0x100, 4); // OTA_CMD_REBOOT
+            
+            otaProgress = { status: 'complete', progress: 100, message: 'Upgrade complete! Device rebooting...' };
+            otaFirmware = null;
+            
+            res.json({ success: true, message: 'Firmware flashed successfully' });
+            
+        } finally {
+            releaseModbus();
+        }
+        
+    } catch (err) {
+        console.error('[OTA] Flash error:', err.message);
+        otaProgress = { status: 'error', progress: 0, message: err.message };
+        releaseModbus();
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Get OTA progress
+app.get('/api/ota/status', (req, res) => {
+    res.json(otaProgress);
+});
+
 // Legacy /api/history endpoint removed (now served from cache at line ~406)
 
 // ============ Start Server ============

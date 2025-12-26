@@ -65,10 +65,10 @@ Release/
 *.dbgdt
 *.wspos
 
-# GCC 编译器生成
+# GCC 编译器生成 (预处理输出，但保留 startup 汇编)
 *.su
 *.i
-*.s
+# *.s - 注释掉，因为我们需要 startup_*.s 文件
 
 # OpenOCD
 openocd.log

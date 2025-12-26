@@ -526,6 +526,140 @@ function init() {
     updateHistoryStats();
     connectWebSocket();
     lastHistorySave = Date.now();
+    
+    // Initialize OTA handlers
+    initOtaHandlers();
+}
+
+// ============ OTA Firmware Update ============
+let otaFile = null;
+let otaPollingInterval = null;
+
+function initOtaHandlers() {
+    const fileInput = document.getElementById('firmwareFile');
+    const btnSelect = document.getElementById('btnSelectFirmware');
+    const btnStart = document.getElementById('btnStartOta');
+    const fileNameEl = document.getElementById('firmwareName');
+    
+    if (!fileInput || !btnSelect || !btnStart) return;
+    
+    // File selection
+    btnSelect.addEventListener('click', () => fileInput.click());
+    
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            if (!file.name.endsWith('.bin')) {
+                showToast('请选择 .bin 固件文件', 'error');
+                return;
+            }
+            otaFile = file;
+            fileNameEl.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+            btnStart.disabled = false;
+        }
+    });
+    
+    // Start OTA
+    btnStart.addEventListener('click', async () => {
+        if (!otaFile) {
+            showToast('请先选择固件文件', 'error');
+            return;
+        }
+        
+        if (!confirm('确定要开始固件升级吗？设备将在升级后自动重启。')) {
+            return;
+        }
+        
+        btnStart.disabled = true;
+        btnSelect.disabled = true;
+        
+        document.getElementById('otaProgress').style.display = 'flex';
+        
+        try {
+            // 1. Upload firmware
+            updateOtaProgress(2, '正在上传固件...');
+            
+            const arrayBuffer = await otaFile.arrayBuffer();
+            const response = await fetch('/api/ota/upload', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream' },
+                body: arrayBuffer
+            });
+            
+            if (!response.ok) {
+                throw new Error('Upload failed');
+            }
+            
+            // 2. Start flash process
+            updateOtaProgress(5, '正在写入固件...');
+            
+            fetch('/api/ota/flash', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.success) {
+                        throw new Error(data.error || 'Flash failed');
+                    }
+                })
+                .catch(err => {
+                    showToast(`升级失败: ${err.message}`, 'error');
+                });
+            
+            // 3. Poll progress
+            startOtaProgressPolling();
+            
+        } catch (err) {
+            showToast(`升级失败: ${err.message}`, 'error');
+            resetOtaUI();
+        }
+    });
+}
+
+function updateOtaProgress(progress, message) {
+    const fillEl = document.getElementById('otaProgressFill');
+    const textEl = document.getElementById('otaProgressText');
+    
+    if (fillEl) fillEl.style.width = `${progress}%`;
+    if (textEl) textEl.textContent = message || `${progress}%`;
+}
+
+function startOtaProgressPolling() {
+    if (otaPollingInterval) clearInterval(otaPollingInterval);
+    
+    otaPollingInterval = setInterval(async () => {
+        try {
+            const response = await fetch('/api/ota/status');
+            const data = await response.json();
+            
+            updateOtaProgress(data.progress, data.message);
+            
+            if (data.status === 'complete') {
+                clearInterval(otaPollingInterval);
+                showToast('固件升级成功！设备正在重启...', 'success');
+                resetOtaUI();
+            } else if (data.status === 'error') {
+                clearInterval(otaPollingInterval);
+                showToast(`升级失败: ${data.message}`, 'error');
+                resetOtaUI();
+            }
+        } catch (err) {
+            console.error('[OTA] Poll error:', err);
+        }
+    }, 500);
+}
+
+function resetOtaUI() {
+    const btnStart = document.getElementById('btnStartOta');
+    const btnSelect = document.getElementById('btnSelectFirmware');
+    const fileNameEl = document.getElementById('firmwareName');
+    const progressEl = document.getElementById('otaProgress');
+    
+    if (btnStart) btnStart.disabled = true;
+    if (btnSelect) btnSelect.disabled = false;
+    if (fileNameEl) fileNameEl.textContent = '未选择文件';
+    if (progressEl) progressEl.style.display = 'none';
+    
+    otaFile = null;
+    document.getElementById('firmwareFile').value = '';
 }
 
 init();
