@@ -55,16 +55,25 @@ endfunction()
 # 生成 HEX 和 BIN 文件
 # 用法: generate_binary_files(<target>)
 function(generate_binary_files target)
+    # Get basename (remove .elf extension)
+    get_target_property(target_name ${target} OUTPUT_NAME)
+    if(NOT target_name)
+        set(target_name ${target})
+    endif()
+    
+    # Strip extension if present in the target name string itself (e.g. project.elf)
+    string(REGEX REPLACE "\\.[^.]*$" "" clean_name "${target_name}")
+
     # 生成 .hex 文件
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${target}> ${target}.hex
-        COMMENT "Generating HEX file: ${target}.hex"
+        COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${target}> ${clean_name}.hex
+        COMMENT "Generating HEX file: ${clean_name}.hex"
     )
     
     # 生成 .bin 文件
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${target}> ${target}.bin
-        COMMENT "Generating BIN file: ${target}.bin"
+        COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${target}> ${clean_name}.bin
+        COMMENT "Generating BIN file: ${clean_name}.bin"
     )
     
     # 显示大小信息

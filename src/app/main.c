@@ -31,6 +31,12 @@
 
 int main(void)
 {
+    /* Set Vector Table Offset to 0x4000 (App Start Address) */
+    SCB->VTOR = 0x08004000;
+    
+    /* Re-enable interrupts (disabled by bootloader) */
+    __enable_irq();
+
     HAL_Init();
     sys_stm32_clock_init(336, 8, 2, 7);
     delay_init(168);
@@ -38,7 +44,7 @@ int main(void)
     
     printf("\r\n");
     printf("╔═══════════════════════════════════════════════════════╗\r\n");
-    printf("║          Smart Energy Terminal V2.0 (RTOS)            ║\r\n");
+    printf("║          Smart Energy Terminal  V2.1 OTA Test         ║\r\n");
     printf("╚═══════════════════════════════════════════════════════╝\r\n");
     printf("[SYS] CPU Clock    : 168 MHz\r\n");
     printf("[SYS] UART Baudrate: 115200 bps\r\n");

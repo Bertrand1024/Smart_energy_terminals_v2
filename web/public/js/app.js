@@ -549,8 +549,9 @@ function initOtaHandlers() {
     fileInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (file) {
-            if (!file.name.endsWith('.bin')) {
-                showToast('请选择 .bin 固件文件', 'error');
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['bin', 'hex', 'elf'].includes(ext)) {
+                showToast('请选择 .bin, .hex 或 .elf 固件文件', 'error');
                 return;
             }
             otaFile = file;
@@ -566,7 +567,12 @@ function initOtaHandlers() {
             return;
         }
         
-        if (!confirm('确定要开始固件升级吗？设备将在升级后自动重启。')) {
+        let confirmMsg = '确定要开始固件升级吗？设备将在升级后自动重启。';
+        if (!otaFile.name.endsWith('.bin')) {
+            confirmMsg += '\n注意：非 .bin 文件将由服务器自动转换，请确保该文件适用于本设备地址空间。';
+        }
+        
+        if (!confirm(confirmMsg)) {
             return;
         }
         
@@ -577,17 +583,19 @@ function initOtaHandlers() {
         
         try {
             // 1. Upload firmware
-            updateOtaProgress(2, '正在上传固件...');
+            updateOtaProgress(2, '正在上传并处理固件...');
             
             const arrayBuffer = await otaFile.arrayBuffer();
-            const response = await fetch('/api/ota/upload', {
+            // Append filename to URL for server-side extension detection
+            const response = await fetch(`/api/ota/upload?filename=${encodeURIComponent(otaFile.name)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/octet-stream' },
                 body: arrayBuffer
             });
             
             if (!response.ok) {
-                throw new Error('Upload failed');
+                const errData = await response.json();
+                throw new Error(errData.error || 'Upload failed');
             }
             
             // 2. Start flash process
@@ -616,10 +624,12 @@ function initOtaHandlers() {
 
 function updateOtaProgress(progress, message) {
     const fillEl = document.getElementById('otaProgressFill');
+    const percentEl = document.getElementById('otaProgressPercent');
     const textEl = document.getElementById('otaProgressText');
     
     if (fillEl) fillEl.style.width = `${progress}%`;
-    if (textEl) textEl.textContent = message || `${progress}%`;
+    if (percentEl) percentEl.textContent = `${progress}%`;
+    if (textEl) textEl.textContent = message || '';
 }
 
 function startOtaProgressPolling() {

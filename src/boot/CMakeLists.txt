@@ -52,7 +52,6 @@ target_link_options(${PROJECT_NAME}.elf PRIVATE
     -Wl,--gc-sections
     -Wl,--print-memory-usage
     -nostartfiles
-    -specs=nosys.specs
 )
 
 # Generate bin/hex

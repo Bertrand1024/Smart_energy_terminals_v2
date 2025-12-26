@@ -609,22 +609,27 @@ static void modbus_handle_10(struct netconn *conn, uint8_t *req_adu)
             return;
         }
     }
-    /* ========== OTA Data Write (0x110+) ========== */
-    else if (start_addr >= 0x0110)
+    /* ========== OTA Data Write (0x110) ========== */
+    else if (start_addr == 0x0110)
     {
-        /* Calculate target address in Slot B */
-        uint32_t offset = (start_addr - 0x0110) * 2; /* Each register = 2 bytes */
-        uint32_t addr = APP_B_ADDR + offset;
+        /* Use pre-set address from FC06 registers 0x101-0x102 */
+        uint32_t addr = g_OtaState.write_addr;
+        uint16_t len = g_OtaState.total_size > 0 ? g_OtaState.total_size : byte_count;
         
         /* Extract data from request */
         uint8_t *data = &req_adu[MB_TCP_DATA_START + 5];
-        uint16_t len = byte_count;
+        
+        printf("[OTA] FC10 Write: addr=0x%08X, len=%u, bc=%u\r\n", 
+               (unsigned int)addr, len, byte_count);
         
         if (ota_write_data(addr, data, len) != 0)
         {
             modbus_send_exception(conn, req_adu, MB_EX_ILLEGAL_DATA_VAL);
             return;
         }
+        
+        /* Auto-increment write address for next chunk */
+        g_OtaState.write_addr += len;
     }
     else
     {

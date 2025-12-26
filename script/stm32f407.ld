@@ -33,7 +33,7 @@ _Min_Stack_Size = 0x800;     /* required amount of stack (优化: 增加到2KB) 
 /* Application starts at 0x08004000 */
 MEMORY
 {
-  FLASH (rx)      : ORIGIN = 0x08000000, LENGTH = 512K
+  FLASH (rx)      : ORIGIN = 0x08004000, LENGTH = 1008K  /* 1024K - 16K bootloader */
   RAM (xrw)       : ORIGIN = 0x20000000, LENGTH = 128K
   CCMRAM (rw)     : ORIGIN = 0x10000000, LENGTH = 64K
   EXTSRAM (xrw)   : ORIGIN = 0x68000000, LENGTH = 1024K  /* External SRAM (if available) */

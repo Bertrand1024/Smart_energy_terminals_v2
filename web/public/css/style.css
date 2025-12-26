@@ -598,10 +598,14 @@ input[type="number"] {
 }
 
 .ota-progress {
+    margin-bottom: 15px;
+}
+
+.progress-bar-container {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 15px;
+    margin-bottom: 8px;
 }
 
 .progress-bar {
@@ -620,11 +624,17 @@ input[type="number"] {
     transition: width 0.3s ease;
 }
 
-.progress-text {
+.progress-percent {
     font-size: 0.85rem;
     color: var(--primary);
-    min-width: 120px;
+    min-width: 40px;
     text-align: right;
+}
+
+.progress-status {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    text-align: left;
 }
 
 .btn-primary {
