@@ -3,7 +3,8 @@
   "permissions": {
     "allow": [
       "Edit",
-      "Bash(cd:*)"
+      "Bash(cd:*)",
+      "Bash(tree:*)"
     ]
   }
 }
